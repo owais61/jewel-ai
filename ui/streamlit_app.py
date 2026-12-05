@@ -49,27 +49,29 @@ def login_page():
 def design_card(d, key):
     img = square_image(d["id"])
     if img:
-        st.image(img, use_container_width=True)
-    st.write(f"**Similarity:** {BADGE[d['similarity_level']]} ({d['similarity']}%)")
-    st.write(f"**Quality:** {d['quality']}  |  **Status:** {d['status']}")
-    if d["similarity_level"] == "High":
-        st.warning("Possible similarity. Regenerate or send for review.")
-    else:
-        st.write("")  # keeps card heights equal
-    if st.button("Approve", key=f"a{key}", disabled=not d["can_approve"], use_container_width=True):
+        st.image(img, width="stretch")
+    # Fixed-height info box: every card's buttons start at the same height.
+    with st.container(height=190, border=False):
+        st.write(f"**Similarity:** {BADGE[d['similarity_level']]} ({d['similarity']}%)")
+        st.write(f"**Quality:** {d['quality']}")
+        st.write(f"**Status:** {d['status']}")
+        if d["similarity_level"] == "High":
+            st.warning("Possible similarity. Regenerate or send for review.")
+    # Always the same three buttons, so cards stay level.
+    if st.button("Approve", key=f"a{key}", disabled=not d["can_approve"], width="stretch"):
         r = call("POST", f"/designs/{d['id']}/approve")
         st.success(f"Record created: {r.json()['record_id']}") if r.ok else show_error(r)
-    if d["status"] != "Approved" and st.button("Send for review", key=f"r{key}", use_container_width=True):
+    review_off = d["status"] in ("Approved", "Under review")
+    if st.button("Send for review", key=f"r{key}", disabled=review_off, width="stretch"):
         call("POST", f"/designs/{d['id']}/review")
         st.rerun()
-    if d["status"] == "Approved":
-        if st.button("Download", key=f"d{key}", use_container_width=True):
-            r = call("POST", f"/designs/{d['id']}/download")
-            if r.ok:
-                st.download_button("Save image", r.content, file_name=f"{d['id']}.png",
-                                   key=f"s{key}", use_container_width=True)
-            else:
-                show_error(r)
+    if st.button("Download", key=f"d{key}", disabled=d["status"] != "Approved", width="stretch"):
+        r = call("POST", f"/designs/{d['id']}/download")
+        if r.ok:
+            st.download_button("Save image", r.content, file_name=f"{d['id']}.png",
+                               key=f"s{key}", width="stretch")
+        else:
+            show_error(r)
 
 
 def show_rows(designs, prefix):
@@ -106,7 +108,7 @@ def records_page():
     st.header("Design records")
     rows = call("GET", "/records").json()
     if rows:
-        st.dataframe(rows, use_container_width=True)
+        st.dataframe(rows, width="stretch")
     else:
         st.info("No approved designs yet.")
 
