@@ -34,11 +34,13 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Phase 3 (code complete): `generator.py` calls the free FLUX.1 schnell model on Cloudflare Workers AI (about 170 images a day on the free tier, no card). Clear error messages for bad credentials, daily limit reached and network failure (API returns 502). Falls back to placeholders without keys. Tested with a fake API response only; never run against the real service yet.
 
 ## Next task
-Check both real services, then Phase 4.
-1. With real internet and keys: set the two Cloudflare variables in `.env`, generate designs and confirm images look right. Check the response format against `generator.py` (image comes back as base64 in `result.image`).
-2. Run real CLIP once, index a few jewellery images with `python -m scripts.index_references`, and tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py`.
-3. Phase 4: Dockerfile + docker-compose, GitHub Actions workflow running `python -m pytest -q`.
-4. Update this file.
+Phase 5 (IN PROGRESS): make designs exclusive, not just scored.
+1. Auto-regenerate: in `POST /designs/generate`, for each of the 4 slots regenerate only that slot (max 2 retries, so at most 3 images per slot) when similarity is High or quality fails. Delete discarded image files. Keep the last attempt and warn if still High. Store `attempts` on the design.
+2. Protected index: on approve, add the image embedding to a second ChromaDB collection (`protected_designs`, metadata `tenant_id`). New candidates are also compared with OTHER tenants' protected designs only. Never reveal the other jeweller's image, prompt or identity. Store `match_source` (`reference` or `protected`).
+3. On approve, re-check against other tenants' protected designs; if High, refuse (first approved wins).
+4. DB: add columns `attempts`, `match_source` to `designs` with a small migration in `init_db` (existing `data/jewelai.db` files must keep working).
+5. UI: show "Regenerated N times" and a generic warning for protected matches. Tests for each point. Update this file after each step.
+Then: check both real services (Cloudflare keys, real CLIP) and tune thresholds; Phase 4 (Docker, GitHub Actions).
 
 ## Later phases
 - Phase 4: Docker, GitHub Actions running pytest.
