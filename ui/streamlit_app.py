@@ -1,0 +1,106 @@
+"""Streamlit demo UI. Talks to the FastAPI backend only."""
+import os
+
+import requests
+import streamlit as st
+
+API = os.environ.get("JEWELAI_API", "http://localhost:8000")
+BADGE = {"Low": "🟢 Low", "Medium": "🟡 Medium", "High": "🔴 High"}
+
+st.set_page_config(page_title="JewelAI", layout="wide")
+
+
+def call(method, path, **kw):
+    headers = {"Authorization": f"Bearer {st.session_state.get('token', '')}"}
+    return requests.request(method, f"{API}{path}", headers=headers, timeout=60, **kw)
+
+
+def image_bytes(design_id):
+    r = call("GET", f"/designs/{design_id}/image")
+    return r.content if r.ok else None
+
+
+def show_error(r):
+    st.error(r.json().get("detail", "Something went wrong"))
+
+
+def login_page():
+    st.title("JewelAI")
+    st.caption("Demo accounts: a@demo.test, b@demo.test, c@demo.test (password in README)")
+    email = st.text_input("Email")
+    password = st.text_input("Password", type="password")
+    if st.button("Sign in"):
+        r = requests.post(f"{API}/auth/login", json={"email": email, "password": password}, timeout=30)
+        if r.ok:
+            st.session_state.update(token=r.json()["token"], name=r.json()["name"])
+            st.rerun()
+        else:
+            show_error(r)
+
+
+def design_card(d, key):
+    img = image_bytes(d["id"])
+    if img:
+        st.image(img, use_container_width=True)
+    st.write(f"**Similarity:** {BADGE[d['similarity_level']]} ({d['similarity']}%)")
+    st.write(f"**Quality:** {d['quality']}  |  **Status:** {d['status']}")
+    if d["similarity_level"] == "High":
+        st.warning("Possible similarity. Regenerate or send for review.")
+    c1, c2, c3 = st.columns(3)
+    if c1.button("Approve", key=f"a{key}", disabled=not d["can_approve"]):
+        r = call("POST", f"/designs/{d['id']}/approve")
+        st.success(f"Record created: {r.json()['record_id']}") if r.ok else show_error(r)
+    if d["status"] != "Approved" and c2.button("Review", key=f"r{key}"):
+        call("POST", f"/designs/{d['id']}/review")
+        st.rerun()
+    if d["status"] == "Approved":
+        r = call("POST", f"/designs/{d['id']}/download") if c3.button("Download", key=f"d{key}") else None
+        if r is not None and r.ok:
+            st.download_button("Save image", r.content, file_name=f"{d['id']}.png", key=f"s{key}")
+
+
+def create_page():
+    st.header("Create design")
+    prompt = st.text_area("Describe the design")
+    if st.button("Generate") and prompt.strip():
+        with st.spinner("Generating..."):
+            r = call("POST", "/designs/generate", json={"prompt": prompt, "count": 4})
+        if r.ok:
+            st.session_state["latest"] = r.json()
+        else:
+            show_error(r)
+    latest = st.session_state.get("latest", [])
+    cols = st.columns(4)
+    for i, d in enumerate(latest):
+        with cols[i % 4]:
+            design_card(d, f"new{i}")
+    st.caption("Sample images only. A similarity score is a warning, not proof of originality.")
+
+
+def gallery_page():
+    st.header("My designs")
+    designs = call("GET", "/designs").json()
+    cols = st.columns(4)
+    for i, d in enumerate(designs):
+        with cols[i % 4]:
+            design_card(d, f"g{i}")
+
+
+def records_page():
+    st.header("Design records")
+    rows = call("GET", "/records").json()
+    if rows:
+        st.dataframe(rows, use_container_width=True)
+    else:
+        st.info("No approved designs yet.")
+
+
+if "token" not in st.session_state:
+    login_page()
+else:
+    page = st.sidebar.radio("Menu", ["Create", "My designs", "Records"])
+    st.sidebar.write(st.session_state["name"])
+    if st.sidebar.button("Sign out"):
+        st.session_state.clear()
+        st.rerun()
+    {"Create": create_page, "My designs": gallery_page, "Records": records_page}[page]()

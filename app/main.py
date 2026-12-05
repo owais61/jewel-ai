@@ -1,0 +1,161 @@
+"""JewelAI API. The tenant is always derived from the login token, never from the request."""
+import uuid
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
+
+from . import db
+from .schemas import DesignOut, GenerateIn, LoginIn, LoginOut, RecordOut
+from .security import new_token, verify_password
+from .services import generator, quality, records, similarity
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init_db()
+    yield
+
+
+app = FastAPI(title="JewelAI", lifespan=lifespan)
+
+
+def current_user(authorization: str = Header(default="")) -> dict:
+    token = authorization.removeprefix("Bearer ").strip()
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT u.* FROM users u JOIN sessions s ON s.user_id = u.id WHERE s.token = ?",
+            (token,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(401, "Not signed in")
+    return dict(row)
+
+
+def design_out(row) -> DesignOut:
+    ok, _ = records.can_approve(row)
+    return DesignOut(
+        id=row["id"], prompt=row["prompt"], similarity=row["similarity"],
+        similarity_level=row["similarity_level"], quality=row["quality"],
+        status=row["status"], created_at=row["created_at"], can_approve=ok,
+    )
+
+
+def own_design(conn, design_id: str, user: dict):
+    row = conn.execute(
+        "SELECT * FROM designs WHERE id = ? AND tenant_id = ?", (design_id, user["tenant_id"])
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Design not found")
+    return row
+
+
+@app.post("/auth/login", response_model=LoginOut)
+def login(body: LoginIn):
+    with db.connect() as conn:
+        user = conn.execute("SELECT * FROM users WHERE email = ?", (body.email,)).fetchone()
+        if not user or not verify_password(body.password, user["password_hash"]):
+            raise HTTPException(401, "Wrong email or password")
+        token = new_token()
+        conn.execute("INSERT INTO sessions (token, user_id) VALUES (?, ?)", (token, user["id"]))
+    return LoginOut(token=token, name=user["name"])
+
+
+@app.post("/designs/generate", response_model=list[DesignOut])
+def generate(body: GenerateIn, user: dict = Depends(current_user)):
+    out = []
+    now = records.utc_now().isoformat()
+    with db.connect() as conn:
+        for path in generator.generate_images(body.prompt, body.count):
+            score = similarity.check_similarity(path, user["tenant_id"])
+            conn.execute(
+                "INSERT INTO designs (id, tenant_id, user_id, prompt, image_path, similarity,"
+                " similarity_level, quality, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (uuid.uuid4().hex[:12], user["tenant_id"], user["id"], body.prompt, str(path),
+                 score, similarity.similarity_level(score), quality.check_quality(path),
+                 "Draft", now),
+            )
+        rows = conn.execute(
+            "SELECT * FROM designs WHERE tenant_id = ? AND created_at = ? ORDER BY rowid",
+            (user["tenant_id"], now),
+        ).fetchall()
+    return [design_out(r) for r in rows]
+
+
+@app.get("/designs", response_model=list[DesignOut])
+def list_designs(user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM designs WHERE tenant_id = ? ORDER BY rowid DESC", (user["tenant_id"],)
+        ).fetchall()
+    return [design_out(r) for r in rows]
+
+
+@app.get("/designs/{design_id}/image")
+def design_image(design_id: str, user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        row = own_design(conn, design_id, user)
+    return FileResponse(row["image_path"], media_type="image/png")
+
+
+@app.post("/designs/{design_id}/review", response_model=DesignOut)
+def send_for_review(design_id: str, user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        row = own_design(conn, design_id, user)
+        if row["status"] == "Approved":
+            raise HTTPException(400, "Already approved")
+        conn.execute("UPDATE designs SET status = 'Under review' WHERE id = ?", (design_id,))
+        row = own_design(conn, design_id, user)
+    return design_out(row)
+
+
+@app.post("/designs/{design_id}/approve", response_model=RecordOut)
+def approve(design_id: str, user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        row = own_design(conn, design_id, user)
+        ok, reason = records.can_approve(row)
+        if not ok:
+            raise HTTPException(400, reason)
+        now = records.utc_now()
+        record_id = records.next_record_id(conn, user["tenant_id"], now)
+        conn.execute(
+            "INSERT INTO records (record_id, tenant_id, user_id, design_id, prompt, fingerprint,"
+            " similarity, quality, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (record_id, user["tenant_id"], user["id"], design_id, row["prompt"],
+             records.fingerprint(row["image_path"]), row["similarity"], row["quality"],
+             now.isoformat()),
+        )
+        conn.execute("UPDATE designs SET status = 'Approved' WHERE id = ?", (design_id,))
+        rec = conn.execute(
+            "SELECT *, 0 AS downloads FROM records WHERE record_id = ?", (record_id,)
+        ).fetchone()
+    return RecordOut(**dict(rec))
+
+
+@app.post("/designs/{design_id}/download")
+def download(design_id: str, user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        row = own_design(conn, design_id, user)
+        rec = conn.execute(
+            "SELECT record_id FROM records WHERE design_id = ? AND tenant_id = ?",
+            (design_id, user["tenant_id"]),
+        ).fetchone()
+        if row["status"] != "Approved" or not rec:
+            raise HTTPException(400, "Only approved designs can be downloaded")
+        conn.execute(
+            "INSERT INTO downloads (record_id, tenant_id, user_id, created_at) VALUES (?,?,?,?)",
+            (rec["record_id"], user["tenant_id"], user["id"], records.utc_now().isoformat()),
+        )
+    return FileResponse(row["image_path"], media_type="image/png",
+                        filename=f"{rec['record_id']}.png")
+
+
+@app.get("/records", response_model=list[RecordOut])
+def list_records(user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT r.*, (SELECT COUNT(*) FROM downloads d WHERE d.record_id = r.record_id)"
+            " AS downloads FROM records r WHERE r.tenant_id = ? ORDER BY r.rowid DESC",
+            (user["tenant_id"],),
+        ).fetchall()
+    return [RecordOut(**dict(r)) for r in rows]
