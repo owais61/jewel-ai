@@ -4,5 +4,7 @@ pydantic
 streamlit
 requests
 pillow
+chromadb
+sentence-transformers
 pytest
 httpx

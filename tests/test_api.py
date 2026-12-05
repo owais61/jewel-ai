@@ -62,10 +62,12 @@ def test_approve_creates_record_and_download_is_logged(client):
 
 def test_cannot_approve_or_download_blocked_design(client):
     h = login(client)
-    blocked = next(d for d in (x for _ in range(40) for x in generate(client, h))
-                   if not d["can_approve"])
-    assert client.post(f"/designs/{blocked['id']}/approve", headers=h).status_code == 400
-    assert client.post(f"/designs/{blocked['id']}/download", headers=h).status_code == 400
+    design = generate(client, h)[0]
+    with db.connect() as conn:  # simulate a high-similarity match
+        conn.execute("UPDATE designs SET similarity_level = 'High', similarity = 90 WHERE id = ?",
+                     (design["id"],))
+    assert client.post(f"/designs/{design['id']}/approve", headers=h).status_code == 400
+    assert client.post(f"/designs/{design['id']}/download", headers=h).status_code == 400
 
 
 def test_records_are_append_only(client):

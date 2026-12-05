@@ -18,29 +18,29 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `app/security.py`: password hashing, tokens
 - `app/schemas.py`: Pydantic models
 - `app/services/generator.py`: MOCK image generation (Phase 3 swaps in a real API)
-- `app/services/similarity.py`: MOCK similarity (Phase 2 swaps in CLIP + ChromaDB)
+- `app/services/embedder.py`: image to CLIP embedding (model `clip-ViT-B-32`, loaded on first use)
+- `app/services/similarity.py`: similarity against the reference library (ChromaDB, cosine). All vector-database code stays here
+- `scripts/index_references.py`: adds images from `data/reference_images/` to the library
 - `app/services/quality.py`: basic size and blank-image check
 - `app/services/records.py`: approve rules, fingerprint (SHA-256), record IDs (`DR-<tenant>-<year>-0001`)
 - `ui/streamlit_app.py`: demo UI
-- `tests/test_api.py`: tests (7 passing)
+- `tests/`: tests (10 passing; a small colour-histogram stand-in replaces CLIP in tests)
 - `data/`: local database and images (not in git)
 
 ## Done
-- Phase 1 complete: login with 3 isolated demo jewellers, mock generation of 4 images, mock similarity and quality check, approve and download blocked unless checks pass, append-only design records and download log, Streamlit UI, 7 passing tests.
+- Phase 1: login with 3 isolated demo jewellers, mock generation, quality check, approve and download blocked unless checks pass, append-only design records and download log, Streamlit UI.
+- Phase 2 (code complete): real similarity with CLIP embeddings + ChromaDB (`embedder.py`, `similarity.py`, `scripts/index_references.py`). Score = highest cosine similarity (0-100) to any reference image; empty library gives 0.
 
 ## Next task
-Phase 2: replace `similarity.py` mock with real similarity.
-1. Add `app/services/embedder.py` (sentence-transformers CLIP model `clip-ViT-B-32`) that turns an image into an embedding.
-2. Store reference images' embeddings in ChromaDB under `data/chroma/`, with `tenant_id` in metadata.
-3. `check_similarity(image_path, tenant_id)` returns the highest similarity score (0-100) against the reference collection. Keep the same signature and thresholds.
-4. Add a small `scripts/` loader to index images from `data/reference_images/`.
-5. Add tests, update this file.
+Phase 2 check, then Phase 3.
+1. Run the real CLIP model once (it needs internet access to download `clip-ViT-B-32`; it could NOT be downloaded in the environment where Phase 2 was written, so only the test stand-in has been run). Put a few jewellery images in `data/reference_images/`, run `python -m scripts.index_references`, generate designs and confirm scores look sensible. Tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py` on real examples.
+2. Phase 3: replace `generator.py` with a hosted image-generation API call (same signature `generate_images(prompt, count) -> list[Path]`). Read the API key from an environment variable, never commit it. Add a test using a fake response.
+3. Update this file.
 
 ## Later phases
-- Phase 3: real image-generation API in `generator.py` (same signature).
 - Phase 4: Docker, GitHub Actions running pytest, PostgreSQL.
 - Also later: human review workflow, exclusivity rules, ownership report, security review.
 
 ## Notes
-- Mock similarity is a repeatable score from the image bytes. High (70+) similarity blocks approval until regenerated or reviewed.
+- With an empty reference library every score is 0 (all Low), so the demo shows no High warnings until reference images are indexed. High (70+) similarity blocks approval until regenerated or reviewed.
 - Keep search code only in `similarity.py` so the vector database can be swapped (Qdrant or pgvector at scale).
