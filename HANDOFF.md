@@ -35,12 +35,13 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 
 - Phase 3 (code complete): `generator.py` calls the free FLUX.1 schnell model on Cloudflare Workers AI (about 170 images a day on the free tier, no card). Clear error messages for bad credentials, daily limit reached and network failure (API returns 502). Falls back to placeholders without keys. Tested with a fake API response only; never run against the real service yet.
 - Phase 5 (done, tested with a stand-in embedder only): exclusive designs. Each of the 4 slots regenerates alone when similarity is High or quality fails (max 2 retries, discarded images deleted, `attempts` stored). Approved designs go into a protected index; new candidates are also compared with OTHER jewellers' protected designs (`match_source` = `protected`, nothing about the other jeweller is revealed). Approve re-checks, so the first approved design wins (409 for a later look-alike). Old database files are migrated automatically. UI shows attempts and a generic protected warning, and survives non-JSON server errors.
+- GitHub Actions run for the Phase 4 commit checked: green, 21 tests passed.
 
 ## Next task
-Check both real services, then Phase 4.
+Check both real services and the Docker build. These need a machine with open internet, Cloudflare keys and a running Docker daemon.
 1. With real internet and keys: set the two Cloudflare variables in `.env`, generate designs and confirm images look right (image comes back as base64 in `result.image`). Run real CLIP once, check the reference library (`python -m scripts.index_references`), and tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py` on real examples. If every design scores High, thresholds are too low: the auto-regenerate would then burn the free image quota (up to 3 images per slot), so tune before heavy use.
 2. Two-jeweller test by hand: approve a design as `a@demo.test`, then generate the same prompt as `b@demo.test` and look for the "protected" warning.
-3. Try `docker compose up --build` once (written but not run: the build needs internet to download torch). Check the GitHub Actions run is green.
+3. Try `docker compose up --build` once (written but not run: the build needs internet to download torch).
 4. Update this file.
 
 ## Later phases
@@ -49,7 +50,9 @@ Check both real services, then Phase 4.
 - Also later: human review workflow, exclusivity rules, ownership report, security review.
 
 ## Notes
-- Phase 4 done: Docker files and the GitHub Actions workflow exist (YAML validated, Docker build not run).
+- Phase 4: Docker files and the GitHub Actions workflow exist. The workflow is green; the Docker build has not been run.
+- Items 1-3 of "Next task" were not attempted in the last session: no keys, no access to Cloudflare or the CLIP model host, no Docker daemon.
+- GitHub Actions warns that `actions/checkout@v4` and `actions/setup-python@v5` target the deprecated Node.js 20 (still passes).
 - Designs approved before Phase 5 are not in the protected index (only matters for old demo data).
 - Exclusivity only works inside this system and its reference library. It is not a guarantee of worldwide uniqueness.
 - With an empty reference library every score is 0 (all Low), so the demo shows no High warnings until reference images are indexed. High (70+) similarity blocks approval until regenerated or reviewed.
