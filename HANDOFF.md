@@ -20,6 +20,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `app/services/generator.py`: image generation: FLUX.1 schnell on Cloudflare Workers AI (free tier) when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set, else a local placeholder
 - `app/services/embedder.py`: image to CLIP embedding (model `clip-ViT-B-32`, loaded on first use)
 - `app/services/similarity.py`: similarity (ChromaDB, cosine) against the reference library and other jewellers' protected (approved) designs. All vector-database code stays here
+- `scripts/demo_check.py`: end-to-end demo check against a running API
 - `scripts/index_references.py`: adds images from `data/reference_images/` to the library
 - `app/services/quality.py`: basic size and blank-image check
 - `app/services/records.py`: approve rules, fingerprint (SHA-256), record IDs (`DR-<tenant>-<year>-0001`)
@@ -37,6 +38,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Phase 5 (done, tested with a stand-in embedder only): exclusive designs. Each of the 4 slots regenerates alone when similarity is High or quality fails (max 2 retries, discarded images deleted, `attempts` stored). Approved designs go into a protected index; new candidates are also compared with OTHER jewellers' protected designs (`match_source` = `protected`, nothing about the other jeweller is revealed). Approve re-checks, so the first approved design wins (409 for a later look-alike). Old database files are migrated automatically. UI shows attempts and a generic protected warning, and survives non-JSON server errors.
 - GitHub Actions run for the Phase 4 commit checked: green, 21 tests passed.
 - Demo UI fixes: status and Download button update right after Approve / Send for review, generate waits up to 10 minutes (first CLIP download is slow), a clear message if the API does not answer. Covered by `tests/test_ui.py`.
+- Added `scripts/demo_check.py` (two-jeweller demo flow against a running API) and a `demo` job in the workflow that builds the containers and runs it with real CLIP. Result of the first run not yet recorded.
 
 ## Next task
 Check both real services and the Docker build. These need a machine with open internet, Cloudflare keys and a running Docker daemon.

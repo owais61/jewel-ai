@@ -17,3 +17,25 @@ jobs:
       # Tests use a small stand-in for the CLIP model, so torch is not needed here.
       - run: pip install fastapi uvicorn pydantic requests pillow chromadb pytest httpx streamlit
       - run: python -m pytest -q
+
+  demo:
+    # Builds the containers and runs the demo flow with the real similarity model.
+    # No image service keys here, so the images are placeholders.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d
+      - name: Wait for API and UI
+        run: |
+          curl --retry 30 --retry-delay 2 --retry-all-errors -sf -o /dev/null http://localhost:8000/docs
+          curl --retry 30 --retry-delay 2 --retry-all-errors -sf http://localhost:8501/_stcore/health
+      - run: python3 -m pip install requests
+      - run: python3 scripts/demo_check.py
+      - name: Index a reference image
+        run: |
+          sudo mkdir -p data/reference_images
+          sudo cp "$(ls data/images/*.png | head -1)" data/reference_images/
+          docker compose exec -T api python -m scripts.index_references
+      - if: always()
+        run: docker compose logs --tail 100

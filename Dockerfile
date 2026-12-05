@@ -1,7 +1,8 @@
 FROM python:3.12-slim
 
 WORKDIR /srv
-ENV PYTHONUNBUFFERED=1 JEWELAI_DATA=/srv/data
+# HF_HOME keeps the downloaded similarity model in the data volume
+ENV PYTHONUNBUFFERED=1 JEWELAI_DATA=/srv/data HF_HOME=/srv/data/models
 
 # CPU-only torch keeps the image much smaller
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
