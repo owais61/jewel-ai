@@ -38,13 +38,13 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Phase 5 (done, tested with a stand-in embedder only): exclusive designs. Each of the 4 slots regenerates alone when similarity is High or quality fails (max 2 retries, discarded images deleted, `attempts` stored). Approved designs go into a protected index; new candidates are also compared with OTHER jewellers' protected designs (`match_source` = `protected`, nothing about the other jeweller is revealed). Approve re-checks, so the first approved design wins (409 for a later look-alike). Old database files are migrated automatically. UI shows attempts and a generic protected warning, and survives non-JSON server errors.
 - GitHub Actions run for the Phase 4 commit checked: green, 21 tests passed.
 - Demo UI fixes: status and Download button update right after Approve / Send for review, generate waits up to 10 minutes (first CLIP download is slow), a clear message if the API does not answer. Covered by `tests/test_ui.py`.
-- Added `scripts/demo_check.py` (two-jeweller demo flow against a running API) and a `demo` job in the workflow that builds the containers and runs it with real CLIP. Result of the first run not yet recorded.
+- Added `scripts/demo_check.py` (two-jeweller demo flow against a running API) and a `demo` job in the workflow that builds the containers and runs it with real CLIP. First run green: containers built, API and UI answered, reference indexing worked. Real CLIP: empty library scored 0; after A approved, B's 4 placeholder designs scored 95.5-98.2 (High, protected), each after 3 attempts.
 
 ## Next task
-Check both real services and the Docker build. These need a machine with open internet, Cloudflare keys and a running Docker daemon.
-1. With real internet and keys: set the two Cloudflare variables in `.env`, generate designs and confirm images look right (image comes back as base64 in `result.image`). Run real CLIP once, check the reference library (`python -m scripts.index_references`), and tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py` on real examples. If every design scores High, thresholds are too low: the auto-regenerate would then burn the free image quota (up to 3 images per slot), so tune before heavy use.
-2. Two-jeweller test by hand: approve a design as `a@demo.test`, then generate the same prompt as `b@demo.test` and look for the "protected" warning.
-3. Try `docker compose up --build` once (written but not run: the build needs internet to download torch).
+Check real image generation and tune the thresholds. Needs Cloudflare keys.
+1. Set the two Cloudflare variables in `.env`, generate designs and confirm the images look right.
+2. Add real jewellery images to `data/reference_images/`, run `python -m scripts.index_references`, and note scores for pairs that do and do not look alike. Tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py` from those. If thresholds are too low, auto-regenerate burns the free image quota (up to 3 images per slot).
+3. Run the demo walkthrough in README.md once in the browser, with real images.
 4. Update this file.
 
 ## Later phases
@@ -53,10 +53,11 @@ Check both real services and the Docker build. These need a machine with open in
 - Also later: human review workflow, exclusivity rules, ownership report, security review.
 
 ## Notes
-- Phase 4: Docker files and the GitHub Actions workflow exist. The workflow is green; the Docker build has not been run.
-- Items 1-3 of "Next task" were not attempted in the last session: no keys, no access to Cloudflare or the CLIP model host, no Docker daemon.
+- Phase 4: Docker files and the GitHub Actions workflow exist. The workflow builds and runs the containers (`demo` job).
+- Not yet checked: the real image service, thresholds on real jewellery images, and the UI by eye in a browser.
+- Placeholder images score above 95 against each other with CLIP, so `HIGH_THRESHOLD` 70 may also be too low for real jewellery. Not measured yet.
 - GitHub Actions warns that `actions/checkout@v4` and `actions/setup-python@v5` target the deprecated Node.js 20 (still passes).
 - Designs approved before Phase 5 are not in the protected index (only matters for old demo data).
 - Exclusivity only works inside this system and its reference library. It is not a guarantee of worldwide uniqueness.
-- With an empty reference library every score is 0 (all Low), so the demo shows no High warnings until reference images are indexed. High (70+) similarity blocks approval until regenerated or reviewed.
+- With an empty reference library every score is 0 (all Low), so there are no High warnings until reference images are indexed or a design is approved. High (70+) similarity blocks approval until regenerated or reviewed.
 - Keep search code only in `similarity.py` so the vector database can be swapped (Qdrant or pgvector at scale).

@@ -32,6 +32,22 @@ uvicorn app.main:app --reload --env-file .env   # API on :8000
 streamlit run ui/streamlit_app.py    # UI on :8501
 python -m pytest -q                  # tests
 ```
+Or run both in containers (the `.env` file is optional):
+```
+docker compose up --build    # UI on http://localhost:8501
+```
+The first generation downloads the similarity model, so it can take a few minutes.
+
 Demo logins: a@demo.test, b@demo.test, c@demo.test. Password: `jewelai123` (demo only).
+
+## Demo walkthrough
+1. Sign in as `a@demo.test`, generate a design, approve one and download it. See it under Records.
+2. Sign in as `b@demo.test` and generate the same prompt. Designs close to A's approved one show a protected warning and cannot be approved.
+
+Without Cloudflare keys the placeholder images all look alike to the similarity model, so after one approval every design of another jeweller scores High. Use real images to show anything else.
+
+To start the demo fresh, stop the app and delete the `data/` folder.
+
+To check the whole flow automatically, start the app on a fresh `data/` folder and run `python scripts/demo_check.py`.
 
 Current status, rules and the next task are in [HANDOFF.md](HANDOFF.md).
