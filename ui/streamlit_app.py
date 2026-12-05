@@ -72,6 +72,15 @@ def design_card(d, key):
                 show_error(r)
 
 
+def show_rows(designs, prefix):
+    """One row of 4 cards at a time, so a tall card never pushes down other columns."""
+    for start in range(0, len(designs), 4):
+        cols = st.columns(4, vertical_alignment="top")
+        for offset, d in enumerate(designs[start : start + 4]):
+            with cols[offset]:
+                design_card(d, f"{prefix}{start + offset}")
+
+
 def create_page():
     st.header("Create design")
     prompt = st.text_area("Describe the design")
@@ -83,20 +92,14 @@ def create_page():
         else:
             show_error(r)
     latest = st.session_state.get("latest", [])
-    cols = st.columns(4, vertical_alignment="top")
-    for i, d in enumerate(latest):
-        with cols[i % 4]:
-            design_card(d, f"new{i}")
+    show_rows(latest, "new")
     st.caption("Sample images only. A similarity score is a warning, not proof of originality.")
 
 
 def gallery_page():
     st.header("My designs")
     designs = call("GET", "/designs").json()
-    cols = st.columns(4, vertical_alignment="top")
-    for i, d in enumerate(designs):
-        with cols[i % 4]:
-            design_card(d, f"g{i}")
+    show_rows(designs, "g")
 
 
 def records_page():
