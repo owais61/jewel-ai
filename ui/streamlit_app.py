@@ -7,14 +7,20 @@ import requests
 import streamlit as st
 
 API = os.environ.get("JEWELAI_API", "http://localhost:8000")
+# Generating can be slow: the similarity model downloads on first use and slots may retry.
+GENERATE_TIMEOUT = 600
 BADGE = {"Low": "🟢 Low", "Medium": "🟡 Medium", "High": "🔴 High"}
 
 st.set_page_config(page_title="JewelAI", layout="wide")
 
 
-def call(method, path, **kw):
+def call(method, path, timeout=120, **kw):
     headers = {"Authorization": f"Bearer {st.session_state.get('token', '')}"}
-    return requests.request(method, f"{API}{path}", headers=headers, timeout=60, **kw)
+    try:
+        return requests.request(method, f"{API}{path}", headers=headers, timeout=timeout, **kw)
+    except requests.RequestException:
+        st.error("Could not get a reply from the API. Check that it is running, then try again.")
+        st.stop()
 
 
 def square_image(design_id, size=512):
@@ -42,7 +48,7 @@ def login_page():
     email = st.text_input("Email")
     password = st.text_input("Password", type="password")
     if st.button("Sign in"):
-        r = requests.post(f"{API}/auth/login", json={"email": email, "password": password}, timeout=30)
+        r = call("POST", "/auth/login", json={"email": email, "password": password})
         if r.ok:
             st.session_state.update(token=r.json()["token"], name=r.json()["name"])
             st.rerun()
@@ -69,7 +75,11 @@ def design_card(d, key):
     # Always the same three buttons, so cards stay level.
     if st.button("Approve", key=f"a{key}", disabled=not d["can_approve"], width="stretch"):
         r = call("POST", f"/designs/{d['id']}/approve")
-        st.success(f"Record created: {r.json()['record_id']}") if r.ok else show_error(r)
+        if r.ok:
+            st.session_state["notice"] = f"Record created: {r.json()['record_id']}"
+            st.rerun()  # redraw so the status and the Download button are up to date
+        else:
+            show_error(r)
     review_off = d["status"] in ("Approved", "Under review")
     if st.button("Send for review", key=f"r{key}", disabled=review_off, width="stretch"):
         call("POST", f"/designs/{d['id']}/review")
@@ -97,12 +107,18 @@ def create_page():
     prompt = st.text_area("Describe the design")
     if st.button("Generate") and prompt.strip():
         with st.spinner("Generating..."):
-            r = call("POST", "/designs/generate", json={"prompt": prompt, "count": 4})
+            r = call("POST", "/designs/generate", timeout=GENERATE_TIMEOUT,
+                     json={"prompt": prompt, "count": 4})
         if r.ok:
             st.session_state["latest"] = r.json()
         else:
             show_error(r)
     latest = st.session_state.get("latest", [])
+    if latest:  # show the current status, not the one from when they were generated
+        r = call("GET", "/designs")
+        if r.ok:
+            current = {d["id"]: d for d in r.json()}
+            latest = [current.get(d["id"], d) for d in latest]
     show_rows(latest, "new")
     st.caption("Sample images only. A similarity score is a warning, not proof of originality.")
 
@@ -130,4 +146,6 @@ else:
     if st.sidebar.button("Sign out"):
         st.session_state.clear()
         st.rerun()
+    if "notice" in st.session_state:
+        st.success(st.session_state.pop("notice"))
     {"Create": create_page, "My designs": gallery_page, "Records": records_page}[page]()

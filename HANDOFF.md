@@ -24,7 +24,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `app/services/quality.py`: basic size and blank-image check
 - `app/services/records.py`: approve rules, fingerprint (SHA-256), record IDs (`DR-<tenant>-<year>-0001`)
 - `ui/streamlit_app.py`: demo UI
-- `tests/`: tests (21 passing; a small colour-histogram stand-in replaces CLIP in tests)
+- `tests/`: tests (22 passing; a small colour-histogram stand-in replaces CLIP in tests)
 - `Dockerfile`, `docker-compose.yml`, `.dockerignore`: run API (:8000) and UI (:8501) in containers, `data/` is a volume
 - `.github/workflows/tests.yml`: runs `python -m pytest -q` on every push
 - `data/`: local database and images (not in git)
@@ -36,6 +36,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Phase 3 (code complete): `generator.py` calls the free FLUX.1 schnell model on Cloudflare Workers AI (about 170 images a day on the free tier, no card). Clear error messages for bad credentials, daily limit reached and network failure (API returns 502). Falls back to placeholders without keys. Tested with a fake API response only; never run against the real service yet.
 - Phase 5 (done, tested with a stand-in embedder only): exclusive designs. Each of the 4 slots regenerates alone when similarity is High or quality fails (max 2 retries, discarded images deleted, `attempts` stored). Approved designs go into a protected index; new candidates are also compared with OTHER jewellers' protected designs (`match_source` = `protected`, nothing about the other jeweller is revealed). Approve re-checks, so the first approved design wins (409 for a later look-alike). Old database files are migrated automatically. UI shows attempts and a generic protected warning, and survives non-JSON server errors.
 - GitHub Actions run for the Phase 4 commit checked: green, 21 tests passed.
+- Demo UI fixes: status and Download button update right after Approve / Send for review, generate waits up to 10 minutes (first CLIP download is slow), a clear message if the API does not answer. Covered by `tests/test_ui.py`.
 
 ## Next task
 Check both real services and the Docker build. These need a machine with open internet, Cloudflare keys and a running Docker daemon.
