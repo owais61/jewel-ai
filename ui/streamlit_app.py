@@ -1,6 +1,8 @@
 """Streamlit demo UI. Talks to the FastAPI backend only."""
+import io
 import os
 
+from PIL import Image
 import requests
 import streamlit as st
 
@@ -15,9 +17,15 @@ def call(method, path, **kw):
     return requests.request(method, f"{API}{path}", headers=headers, timeout=60, **kw)
 
 
-def image_bytes(design_id):
+def square_image(design_id, size=512):
+    """Fetch the image and crop/resize it to a square so all cards line up."""
     r = call("GET", f"/designs/{design_id}/image")
-    return r.content if r.ok else None
+    if not r.ok:
+        return None
+    img = Image.open(io.BytesIO(r.content)).convert("RGB")
+    side = min(img.size)
+    left, top = (img.width - side) // 2, (img.height - side) // 2
+    return img.crop((left, top, left + side, top + side)).resize((size, size))
 
 
 def show_error(r):
@@ -39,13 +47,15 @@ def login_page():
 
 
 def design_card(d, key):
-    img = image_bytes(d["id"])
+    img = square_image(d["id"])
     if img:
         st.image(img, use_container_width=True)
     st.write(f"**Similarity:** {BADGE[d['similarity_level']]} ({d['similarity']}%)")
     st.write(f"**Quality:** {d['quality']}  |  **Status:** {d['status']}")
     if d["similarity_level"] == "High":
         st.warning("Possible similarity. Regenerate or send for review.")
+    else:
+        st.write("")  # keeps card heights equal
     if st.button("Approve", key=f"a{key}", disabled=not d["can_approve"], use_container_width=True):
         r = call("POST", f"/designs/{d['id']}/approve")
         st.success(f"Record created: {r.json()['record_id']}") if r.ok else show_error(r)
@@ -73,7 +83,7 @@ def create_page():
         else:
             show_error(r)
     latest = st.session_state.get("latest", [])
-    cols = st.columns(4)
+    cols = st.columns(4, vertical_alignment="top")
     for i, d in enumerate(latest):
         with cols[i % 4]:
             design_card(d, f"new{i}")
@@ -83,7 +93,7 @@ def create_page():
 def gallery_page():
     st.header("My designs")
     designs = call("GET", "/designs").json()
-    cols = st.columns(4)
+    cols = st.columns(4, vertical_alignment="top")
     for i, d in enumerate(designs):
         with cols[i % 4]:
             design_card(d, f"g{i}")
