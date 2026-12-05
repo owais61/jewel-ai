@@ -25,6 +25,8 @@ class DesignOut(BaseModel):
     status: str
     created_at: str
     can_approve: bool
+    attempts: int = 1
+    match_source: str = "reference"
 
 
 class RecordOut(BaseModel):

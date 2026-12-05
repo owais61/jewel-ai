@@ -19,12 +19,12 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `app/schemas.py`: Pydantic models
 - `app/services/generator.py`: image generation: FLUX.1 schnell on Cloudflare Workers AI (free tier) when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set, else a local placeholder
 - `app/services/embedder.py`: image to CLIP embedding (model `clip-ViT-B-32`, loaded on first use)
-- `app/services/similarity.py`: similarity against the reference library (ChromaDB, cosine). All vector-database code stays here
+- `app/services/similarity.py`: similarity (ChromaDB, cosine) against the reference library and other jewellers' protected (approved) designs. All vector-database code stays here
 - `scripts/index_references.py`: adds images from `data/reference_images/` to the library
 - `app/services/quality.py`: basic size and blank-image check
 - `app/services/records.py`: approve rules, fingerprint (SHA-256), record IDs (`DR-<tenant>-<year>-0001`)
 - `ui/streamlit_app.py`: demo UI
-- `tests/`: tests (16 passing; a small colour-histogram stand-in replaces CLIP in tests)
+- `tests/`: tests (21 passing; a small colour-histogram stand-in replaces CLIP in tests)
 - `data/`: local database and images (not in git)
 
 ## Done
@@ -34,7 +34,8 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Phase 3 (code complete): `generator.py` calls the free FLUX.1 schnell model on Cloudflare Workers AI (about 170 images a day on the free tier, no card). Clear error messages for bad credentials, daily limit reached and network failure (API returns 502). Falls back to placeholders without keys. Tested with a fake API response only; never run against the real service yet.
 
 ## Next task
-Phase 5 (IN PROGRESS): make designs exclusive, not just scored.
+Phase 5 (BACKEND DONE, UI and checks left): make designs exclusive, not just scored.
+DONE in backend: points 1-4 below (auto-regenerate with max 2 retries per slot, protected index, first-approved-wins check on approve, DB migration), 21 tests passing. LEFT: point 5 (UI) and the notes.
 1. Auto-regenerate: in `POST /designs/generate`, for each of the 4 slots regenerate only that slot (max 2 retries, so at most 3 images per slot) when similarity is High or quality fails. Delete discarded image files. Keep the last attempt and warn if still High. Store `attempts` on the design.
 2. Protected index: on approve, add the image embedding to a second ChromaDB collection (`protected_designs`, metadata `tenant_id`). New candidates are also compared with OTHER tenants' protected designs only. Never reveal the other jeweller's image, prompt or identity. Store `match_source` (`reference` or `protected`).
 3. On approve, re-check against other tenants' protected designs; if High, refuse (first approved wins).

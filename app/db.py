@@ -31,7 +31,9 @@ CREATE TABLE IF NOT EXISTS designs (
     quality TEXT NOT NULL,
     scan_complete INTEGER NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'Draft',
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 1,
+    match_source TEXT NOT NULL DEFAULT 'reference'
 );
 CREATE TABLE IF NOT EXISTS records (
     record_id TEXT PRIMARY KEY,
@@ -85,9 +87,24 @@ def connect():
         conn.close()
 
 
+NEW_DESIGN_COLUMNS = {
+    "attempts": "INTEGER NOT NULL DEFAULT 1",
+    "match_source": "TEXT NOT NULL DEFAULT 'reference'",
+}
+
+
+def _migrate(conn) -> None:
+    """Add columns that older database files do not have yet."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(designs)")}
+    for column, ddl in NEW_DESIGN_COLUMNS.items():
+        if column not in existing:
+            conn.execute(f"ALTER TABLE designs ADD COLUMN {column} {ddl}")
+
+
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
             for tenant, name, email in DEMO_USERS:
                 conn.execute(

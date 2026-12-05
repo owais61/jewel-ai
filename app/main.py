@@ -38,6 +38,7 @@ def design_out(row) -> DesignOut:
         id=row["id"], prompt=row["prompt"], similarity=row["similarity"],
         similarity_level=row["similarity_level"], quality=row["quality"],
         status=row["status"], created_at=row["created_at"], can_approve=ok,
+        attempts=row["attempts"], match_source=row["match_source"],
     )
 
 
@@ -61,23 +62,44 @@ def login(body: LoginIn):
     return LoginOut(token=token, name=user["name"])
 
 
+MAX_RETRIES = 2  # extra tries per slot, so at most 3 images are made per slot
+
+
+def make_candidate(prompt: str, tenant_id: str) -> dict:
+    """Make one design. Regenerate (only this slot) while it is too similar or fails quality."""
+    attempts = 0
+    while True:
+        path = generator.generate_images(prompt, 1)[0]
+        attempts += 1
+        score, source = similarity.check_all(path, tenant_id)
+        quality_result = quality.check_quality(path)
+        too_similar = similarity.similarity_level(score) == "High"
+        if (not too_similar and quality_result == "Pass") or attempts > MAX_RETRIES:
+            return {"path": path, "score": score, "source": source,
+                    "quality": quality_result, "attempts": attempts}
+        path.unlink(missing_ok=True)  # discard this try and make a new one
+
+
 @app.post("/designs/generate", response_model=list[DesignOut])
 def generate(body: GenerateIn, user: dict = Depends(current_user)):
-    out = []
     now = records.utc_now().isoformat()
+    candidates = []
     try:
-        paths = generator.generate_images(body.prompt, body.count)
+        for _ in range(body.count):
+            candidates.append(make_candidate(body.prompt, user["tenant_id"]))
     except generator.GenerationError as exc:
-        raise HTTPException(502, str(exc))
+        if not candidates:
+            raise HTTPException(502, str(exc))  # nothing made: report the problem
+        # otherwise keep what was made (for example the free daily limit ran out)
     with db.connect() as conn:
-        for path in paths:
-            score = similarity.check_similarity(path, user["tenant_id"])
+        for c in candidates:
             conn.execute(
                 "INSERT INTO designs (id, tenant_id, user_id, prompt, image_path, similarity,"
-                " similarity_level, quality, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (uuid.uuid4().hex[:12], user["tenant_id"], user["id"], body.prompt, str(path),
-                 score, similarity.similarity_level(score), quality.check_quality(path),
-                 "Draft", now),
+                " similarity_level, quality, status, created_at, attempts, match_source)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (uuid.uuid4().hex[:12], user["tenant_id"], user["id"], body.prompt,
+                 str(c["path"]), c["score"], similarity.similarity_level(c["score"]),
+                 c["quality"], "Draft", now, c["attempts"], c["source"]),
             )
         rows = conn.execute(
             "SELECT * FROM designs WHERE tenant_id = ? AND created_at = ? ORDER BY rowid",
@@ -120,6 +142,9 @@ def approve(design_id: str, user: dict = Depends(current_user)):
         ok, reason = records.can_approve(row)
         if not ok:
             raise HTTPException(400, reason)
+        conflict = similarity.check_protected(row["image_path"], user["tenant_id"])
+        if similarity.similarity_level(conflict) == "High":
+            raise HTTPException(409, "Too similar to an already protected design. Regenerate.")
         now = records.utc_now()
         record_id = records.next_record_id(conn, user["tenant_id"], now)
         conn.execute(
@@ -130,6 +155,7 @@ def approve(design_id: str, user: dict = Depends(current_user)):
              now.isoformat()),
         )
         conn.execute("UPDATE designs SET status = 'Approved' WHERE id = ?", (design_id,))
+        similarity.add_protected(row["image_path"], design_id, user["tenant_id"])
         rec = conn.execute(
             "SELECT *, 0 AS downloads FROM records WHERE record_id = ?", (record_id,)
         ).fetchone()
