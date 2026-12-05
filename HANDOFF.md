@@ -27,7 +27,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `ui/streamlit_app.py`: demo UI
 - `tests/`: tests (22 passing; a small colour-histogram stand-in replaces CLIP in tests)
 - `Dockerfile`, `docker-compose.yml`, `.dockerignore`: run API (:8000) and UI (:8501) in containers, `data/` is a volume
-- `.github/workflows/tests.yml`: runs `python -m pytest -q` on every push
+- `.github/workflows/tests.yml`: `pytest` job runs the tests, `demo` job builds the containers and runs `scripts/demo_check.py` (pushes to main and pull requests)
 - `data/`: local database and images (not in git)
 
 ## Done
@@ -35,7 +35,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Phase 2 (code complete): real similarity with CLIP embeddings + ChromaDB (`embedder.py`, `similarity.py`, `scripts/index_references.py`). Score = highest cosine similarity (0-100) to any reference image; empty library gives 0.
 
 - Phase 3 (code complete): `generator.py` calls the free FLUX.1 schnell model on Cloudflare Workers AI (about 170 images a day on the free tier, no card). Clear error messages for bad credentials, daily limit reached and network failure (API returns 502). Falls back to placeholders without keys. Tested with a fake API response only; never run against the real service yet.
-- Phase 5 (done, tested with a stand-in embedder only): exclusive designs. Each of the 4 slots regenerates alone when similarity is High or quality fails (max 2 retries, discarded images deleted, `attempts` stored). Approved designs go into a protected index; new candidates are also compared with OTHER jewellers' protected designs (`match_source` = `protected`, nothing about the other jeweller is revealed). Approve re-checks, so the first approved design wins (409 for a later look-alike). Old database files are migrated automatically. UI shows attempts and a generic protected warning, and survives non-JSON server errors.
+- Phase 5 (done; protected warning also checked with real CLIP on placeholder images): exclusive designs. Each of the 4 slots regenerates alone when similarity is High or quality fails (max 2 retries, discarded images deleted, `attempts` stored). Approved designs go into a protected index; new candidates are also compared with OTHER jewellers' protected designs (`match_source` = `protected`, nothing about the other jeweller is revealed). Approve re-checks, so the first approved design wins (409 for a later look-alike). Old database files are migrated automatically. UI shows attempts and a generic protected warning, and survives non-JSON server errors.
 - GitHub Actions run for the Phase 4 commit checked: green, 21 tests passed.
 - Demo UI fixes: status and Download button update right after Approve / Send for review, generate waits up to 10 minutes (first CLIP download is slow), a clear message if the API does not answer. Covered by `tests/test_ui.py`.
 - Added `scripts/demo_check.py` (two-jeweller demo flow against a running API) and a `demo` job in the workflow that builds the containers and runs it with real CLIP. First run green: containers built, API and UI answered, reference indexing worked. Real CLIP: empty library scored 0; after A approved, B's 4 placeholder designs scored 95.5-98.2 (High, protected), each after 3 attempts.
@@ -48,7 +48,6 @@ Check real image generation and tune the thresholds. Needs Cloudflare keys.
 4. Update this file.
 
 ## Later phases
-- Phase 4: Docker, GitHub Actions running pytest.
 - Later: PostgreSQL.
 - Also later: human review workflow, exclusivity rules, ownership report, security review.
 
