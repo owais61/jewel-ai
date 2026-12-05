@@ -25,6 +25,8 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `app/services/records.py`: approve rules, fingerprint (SHA-256), record IDs (`DR-<tenant>-<year>-0001`)
 - `ui/streamlit_app.py`: demo UI
 - `tests/`: tests (21 passing; a small colour-histogram stand-in replaces CLIP in tests)
+- `Dockerfile`, `docker-compose.yml`, `.dockerignore`: run API (:8000) and UI (:8501) in containers, `data/` is a volume
+- `.github/workflows/tests.yml`: runs `python -m pytest -q` on every push
 - `data/`: local database and images (not in git)
 
 ## Done
@@ -38,7 +40,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 Check both real services, then Phase 4.
 1. With real internet and keys: set the two Cloudflare variables in `.env`, generate designs and confirm images look right (image comes back as base64 in `result.image`). Run real CLIP once, check the reference library (`python -m scripts.index_references`), and tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py` on real examples. If every design scores High, thresholds are too low: the auto-regenerate would then burn the free image quota (up to 3 images per slot), so tune before heavy use.
 2. Two-jeweller test by hand: approve a design as `a@demo.test`, then generate the same prompt as `b@demo.test` and look for the "protected" warning.
-3. Phase 4: Dockerfile + docker-compose, GitHub Actions workflow running `python -m pytest -q`.
+3. Try `docker compose up --build` once (written but not run: the build needs internet to download torch). Check the GitHub Actions run is green.
 4. Update this file.
 
 ## Later phases
@@ -47,6 +49,7 @@ Check both real services, then Phase 4.
 - Also later: human review workflow, exclusivity rules, ownership report, security review.
 
 ## Notes
+- Phase 4 done: Docker files and the GitHub Actions workflow exist (YAML validated, Docker build not run).
 - Designs approved before Phase 5 are not in the protected index (only matters for old demo data).
 - Exclusivity only works inside this system and its reference library. It is not a guarantee of worldwide uniqueness.
 - With an empty reference library every score is 0 (all Low), so the demo shows no High warnings until reference images are indexed. High (70+) similarity blocks approval until regenerated or reviewed.

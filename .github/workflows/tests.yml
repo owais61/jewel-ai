@@ -1,0 +1,19 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # Tests use a small stand-in for the CLIP model, so torch is not needed here.
+      - run: pip install fastapi uvicorn pydantic requests pillow chromadb pytest httpx streamlit
+      - run: python -m pytest -q
