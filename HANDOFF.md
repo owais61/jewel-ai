@@ -1,23 +1,16 @@
 # HANDOFF
 
-Read this first. Update it after every task (see CLAUDE.md / AGENTS.md).
+Read this file first, follow the rules, then continue from "Next task". What we build and the tech stack are in README.md.
 
-## Project
-JewelAI: platform where each jeweller creates, checks and protects their own jewellery designs.
-Goal now: a working demo to show a senior, then replace mocks with real parts phase by phase.
-
-## Stack
-Python, FastAPI + Pydantic (backend), SQLite (database), Streamlit (UI), pytest.
-Later: Sentence-Transformers (CLIP) + ChromaDB, hosted image API, PostgreSQL, Docker, GitHub Actions.
-
-## Run
-```
-pip install -r requirements.txt
-uvicorn app.main:app --reload        # API on :8000
-streamlit run ui/streamlit_app.py    # UI on :8501
-python -m pytest -q                  # tests
-```
-Demo logins: a@demo.test, b@demo.test, c@demo.test. Password: `jewelai123` (demo only).
+## Rules
+1. Do not redo finished work. Continue from "Next task".
+2. After EVERY completed task, before starting another: update this file (Done, Next task, Notes), commit, and push to GitHub. Never leave this for the end, credits can run out at any time.
+3. Do NOT add any tool, AI or company branding: no names, watermarks, "built with" lines, author or meta tags, badges, tool-named folders or config files. Commit messages must not name the tool either.
+4. Do not add folders or files that are not needed. Keep the structure below.
+5. Do not rewrite or force-push git history.
+6. Keep changes small and run `python -m pytest -q` before committing.
+7. The tenant (jeweller) is always taken from the login token, never from the request body.
+8. Similarity scores are warnings, not proof of originality or copying. No QR codes: designs are identified by record ID and image fingerprint.
 
 ## Folder map
 - `app/main.py`: all API routes (login, generate, list, review, approve, download, records)
@@ -51,4 +44,3 @@ Phase 2: replace `similarity.py` mock with real similarity.
 ## Notes
 - Mock similarity is a repeatable score from the image bytes. High (70+) similarity blocks approval until regenerated or reviewed.
 - Keep search code only in `similarity.py` so the vector database can be swapped (Qdrant or pgvector at scale).
-- A similarity score is a warning, not proof of originality.

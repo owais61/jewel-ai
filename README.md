@@ -2,12 +2,29 @@
 
 Platform where each jeweller creates, checks and protects their own jewellery designs.
 
-Status, how to run, and the next task are in [HANDOFF.md](HANDOFF.md).
+## What we are building
+- Each jeweller has a private account (own login, prompts, designs, history).
+- Describe a design in a prompt, get 2-4 generated images.
+- Every image gets a similarity check and a quality check.
+- Approved or downloaded designs get an append-only design record (record ID, image fingerprint, scores, timestamp). No QR codes.
+- A similarity score is a warning, not proof of originality or copying.
 
-## Resume work with any AI tool
+## Tech stack
+- Python
+- FastAPI + Pydantic (backend)
+- SQLite now, PostgreSQL later (database)
+- Streamlit (UI)
+- Sentence-Transformers (CLIP) + ChromaDB (similarity, Phase 2)
+- Hosted image-generation API (Phase 3)
+- pytest, Docker, GitHub Actions (Phase 4)
 
-Open this repository in the tool and give it this prompt:
-
+## Run
 ```
-Read CLAUDE.md and HANDOFF.md, then continue from "Next task" in HANDOFF.md. Do not redo finished work. After every completed task update HANDOFF.md, commit and push to GitHub, before starting anything else. Add no names, watermarks or branding of any tool.
+pip install -r requirements.txt
+uvicorn app.main:app --reload        # API on :8000
+streamlit run ui/streamlit_app.py    # UI on :8501
+python -m pytest -q                  # tests
 ```
+Demo logins: a@demo.test, b@demo.test, c@demo.test. Password: `jewelai123` (demo only).
+
+Current status, rules and the next task are in [HANDOFF.md](HANDOFF.md).
