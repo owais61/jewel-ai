@@ -65,8 +65,12 @@ def login(body: LoginIn):
 def generate(body: GenerateIn, user: dict = Depends(current_user)):
     out = []
     now = records.utc_now().isoformat()
+    try:
+        paths = generator.generate_images(body.prompt, body.count)
+    except generator.GenerationError as exc:
+        raise HTTPException(502, str(exc))
     with db.connect() as conn:
-        for path in generator.generate_images(body.prompt, body.count):
+        for path in paths:
             score = similarity.check_similarity(path, user["tenant_id"])
             conn.execute(
                 "INSERT INTO designs (id, tenant_id, user_id, prompt, image_path, similarity,"

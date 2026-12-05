@@ -15,13 +15,20 @@ Platform where each jeweller creates, checks and protects their own jewellery de
 - SQLite now, PostgreSQL later (database)
 - Streamlit (UI)
 - Sentence-Transformers (CLIP) + ChromaDB (similarity, Phase 2)
-- Hosted image-generation API (Phase 3)
+- FLUX.1 schnell on Cloudflare Workers AI, free tier (image generation)
 - pytest, Docker, GitHub Actions (Phase 4)
+
+## Free image generation (optional)
+Without keys the app draws simple placeholder images. For real images, create a free Cloudflare account, open Workers AI, use the REST API option, create a Workers AI API token, and copy your Account ID. Put them in a `.env` file (never commit it):
+```
+CLOUDFLARE_ACCOUNT_ID=your_account_id
+CLOUDFLARE_API_TOKEN=your_token
+```
 
 ## Run
 ```
 pip install -r requirements.txt
-uvicorn app.main:app --reload        # API on :8000
+uvicorn app.main:app --reload --env-file .env   # API on :8000
 streamlit run ui/streamlit_app.py    # UI on :8501
 python -m pytest -q                  # tests
 ```

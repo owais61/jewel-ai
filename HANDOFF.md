@@ -17,28 +17,32 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `app/db.py`: SQLite schema, demo users, append-only triggers
 - `app/security.py`: password hashing, tokens
 - `app/schemas.py`: Pydantic models
-- `app/services/generator.py`: MOCK image generation (Phase 3 swaps in a real API)
+- `app/services/generator.py`: image generation: FLUX.1 schnell on Cloudflare Workers AI (free tier) when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are set, else a local placeholder
 - `app/services/embedder.py`: image to CLIP embedding (model `clip-ViT-B-32`, loaded on first use)
 - `app/services/similarity.py`: similarity against the reference library (ChromaDB, cosine). All vector-database code stays here
 - `scripts/index_references.py`: adds images from `data/reference_images/` to the library
 - `app/services/quality.py`: basic size and blank-image check
 - `app/services/records.py`: approve rules, fingerprint (SHA-256), record IDs (`DR-<tenant>-<year>-0001`)
 - `ui/streamlit_app.py`: demo UI
-- `tests/`: tests (10 passing; a small colour-histogram stand-in replaces CLIP in tests)
+- `tests/`: tests (16 passing; a small colour-histogram stand-in replaces CLIP in tests)
 - `data/`: local database and images (not in git)
 
 ## Done
 - Phase 1: login with 3 isolated demo jewellers, mock generation, quality check, approve and download blocked unless checks pass, append-only design records and download log, Streamlit UI.
 - Phase 2 (code complete): real similarity with CLIP embeddings + ChromaDB (`embedder.py`, `similarity.py`, `scripts/index_references.py`). Score = highest cosine similarity (0-100) to any reference image; empty library gives 0.
 
+- Phase 3 (code complete): `generator.py` calls the free FLUX.1 schnell model on Cloudflare Workers AI (about 170 images a day on the free tier, no card). Clear error messages for bad credentials, daily limit reached and network failure (API returns 502). Falls back to placeholders without keys. Tested with a fake API response only; never run against the real service yet.
+
 ## Next task
-Phase 2 check, then Phase 3.
-1. Run the real CLIP model once (it needs internet access to download `clip-ViT-B-32`; it could NOT be downloaded in the environment where Phase 2 was written, so only the test stand-in has been run). Put a few jewellery images in `data/reference_images/`, run `python -m scripts.index_references`, generate designs and confirm scores look sensible. Tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py` on real examples.
-2. Phase 3: replace `generator.py` with a hosted image-generation API call (same signature `generate_images(prompt, count) -> list[Path]`). Read the API key from an environment variable, never commit it. Add a test using a fake response.
-3. Update this file.
+Check both real services, then Phase 4.
+1. With real internet and keys: set the two Cloudflare variables in `.env`, generate designs and confirm images look right. Check the response format against `generator.py` (image comes back as base64 in `result.image`).
+2. Run real CLIP once, index a few jewellery images with `python -m scripts.index_references`, and tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py`.
+3. Phase 4: Dockerfile + docker-compose, GitHub Actions workflow running `python -m pytest -q`.
+4. Update this file.
 
 ## Later phases
-- Phase 4: Docker, GitHub Actions running pytest, PostgreSQL.
+- Phase 4: Docker, GitHub Actions running pytest.
+- Later: PostgreSQL.
 - Also later: human review workflow, exclusivity rules, ownership report, security review.
 
 ## Notes
