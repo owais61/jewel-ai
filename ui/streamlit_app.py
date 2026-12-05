@@ -46,17 +46,20 @@ def design_card(d, key):
     st.write(f"**Quality:** {d['quality']}  |  **Status:** {d['status']}")
     if d["similarity_level"] == "High":
         st.warning("Possible similarity. Regenerate or send for review.")
-    c1, c2, c3 = st.columns(3)
-    if c1.button("Approve", key=f"a{key}", disabled=not d["can_approve"]):
+    if st.button("Approve", key=f"a{key}", disabled=not d["can_approve"], use_container_width=True):
         r = call("POST", f"/designs/{d['id']}/approve")
         st.success(f"Record created: {r.json()['record_id']}") if r.ok else show_error(r)
-    if d["status"] != "Approved" and c2.button("Review", key=f"r{key}"):
+    if d["status"] != "Approved" and st.button("Send for review", key=f"r{key}", use_container_width=True):
         call("POST", f"/designs/{d['id']}/review")
         st.rerun()
     if d["status"] == "Approved":
-        r = call("POST", f"/designs/{d['id']}/download") if c3.button("Download", key=f"d{key}") else None
-        if r is not None and r.ok:
-            st.download_button("Save image", r.content, file_name=f"{d['id']}.png", key=f"s{key}")
+        if st.button("Download", key=f"d{key}", use_container_width=True):
+            r = call("POST", f"/designs/{d['id']}/download")
+            if r.ok:
+                st.download_button("Save image", r.content, file_name=f"{d['id']}.png",
+                                   key=f"s{key}", use_container_width=True)
+            else:
+                show_error(r)
 
 
 def create_page():
