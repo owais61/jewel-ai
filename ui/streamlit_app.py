@@ -29,7 +29,11 @@ def square_image(design_id, size=512):
 
 
 def show_error(r):
-    st.error(r.json().get("detail", "Something went wrong"))
+    try:
+        message = r.json().get("detail", "Something went wrong")
+    except ValueError:  # the server sent something that is not JSON
+        message = f"Server error ({r.status_code}). Check the API terminal for details."
+    st.error(message)
 
 
 def login_page():
@@ -51,12 +55,17 @@ def design_card(d, key):
     if img:
         st.image(img, width="stretch")
     # Fixed-height info box: every card's buttons start at the same height.
-    with st.container(height=190, border=False):
+    with st.container(height=230, border=False):
         st.write(f"**Similarity:** {BADGE[d['similarity_level']]} ({d['similarity']}%)")
         st.write(f"**Quality:** {d['quality']}")
         st.write(f"**Status:** {d['status']}")
+        if d["attempts"] > 1:
+            st.caption(f"Regenerated {d['attempts'] - 1} time(s) to avoid a match")
         if d["similarity_level"] == "High":
-            st.warning("Possible similarity. Regenerate or send for review.")
+            if d["match_source"] == "protected":
+                st.warning("Too close to a protected design of another jeweller. Regenerate.")
+            else:
+                st.warning("Possible similarity. Regenerate or send for review.")
     # Always the same three buttons, so cards stay level.
     if st.button("Approve", key=f"a{key}", disabled=not d["can_approve"], width="stretch"):
         r = call("POST", f"/designs/{d['id']}/approve")

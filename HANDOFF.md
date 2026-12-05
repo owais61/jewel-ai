@@ -32,16 +32,14 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Phase 2 (code complete): real similarity with CLIP embeddings + ChromaDB (`embedder.py`, `similarity.py`, `scripts/index_references.py`). Score = highest cosine similarity (0-100) to any reference image; empty library gives 0.
 
 - Phase 3 (code complete): `generator.py` calls the free FLUX.1 schnell model on Cloudflare Workers AI (about 170 images a day on the free tier, no card). Clear error messages for bad credentials, daily limit reached and network failure (API returns 502). Falls back to placeholders without keys. Tested with a fake API response only; never run against the real service yet.
+- Phase 5 (done, tested with a stand-in embedder only): exclusive designs. Each of the 4 slots regenerates alone when similarity is High or quality fails (max 2 retries, discarded images deleted, `attempts` stored). Approved designs go into a protected index; new candidates are also compared with OTHER jewellers' protected designs (`match_source` = `protected`, nothing about the other jeweller is revealed). Approve re-checks, so the first approved design wins (409 for a later look-alike). Old database files are migrated automatically. UI shows attempts and a generic protected warning, and survives non-JSON server errors.
 
 ## Next task
-Phase 5 (BACKEND DONE, UI and checks left): make designs exclusive, not just scored.
-DONE in backend: points 1-4 below (auto-regenerate with max 2 retries per slot, protected index, first-approved-wins check on approve, DB migration), 21 tests passing. LEFT: point 5 (UI) and the notes.
-1. Auto-regenerate: in `POST /designs/generate`, for each of the 4 slots regenerate only that slot (max 2 retries, so at most 3 images per slot) when similarity is High or quality fails. Delete discarded image files. Keep the last attempt and warn if still High. Store `attempts` on the design.
-2. Protected index: on approve, add the image embedding to a second ChromaDB collection (`protected_designs`, metadata `tenant_id`). New candidates are also compared with OTHER tenants' protected designs only. Never reveal the other jeweller's image, prompt or identity. Store `match_source` (`reference` or `protected`).
-3. On approve, re-check against other tenants' protected designs; if High, refuse (first approved wins).
-4. DB: add columns `attempts`, `match_source` to `designs` with a small migration in `init_db` (existing `data/jewelai.db` files must keep working).
-5. UI: show "Regenerated N times" and a generic warning for protected matches. Tests for each point. Update this file after each step.
-Then: check both real services (Cloudflare keys, real CLIP) and tune thresholds; Phase 4 (Docker, GitHub Actions).
+Check both real services, then Phase 4.
+1. With real internet and keys: set the two Cloudflare variables in `.env`, generate designs and confirm images look right (image comes back as base64 in `result.image`). Run real CLIP once, check the reference library (`python -m scripts.index_references`), and tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py` on real examples. If every design scores High, thresholds are too low: the auto-regenerate would then burn the free image quota (up to 3 images per slot), so tune before heavy use.
+2. Two-jeweller test by hand: approve a design as `a@demo.test`, then generate the same prompt as `b@demo.test` and look for the "protected" warning.
+3. Phase 4: Dockerfile + docker-compose, GitHub Actions workflow running `python -m pytest -q`.
+4. Update this file.
 
 ## Later phases
 - Phase 4: Docker, GitHub Actions running pytest.
@@ -49,5 +47,7 @@ Then: check both real services (Cloudflare keys, real CLIP) and tune thresholds;
 - Also later: human review workflow, exclusivity rules, ownership report, security review.
 
 ## Notes
+- Designs approved before Phase 5 are not in the protected index (only matters for old demo data).
+- Exclusivity only works inside this system and its reference library. It is not a guarantee of worldwide uniqueness.
 - With an empty reference library every score is 0 (all Low), so the demo shows no High warnings until reference images are indexed. High (70+) similarity blocks approval until regenerated or reviewed.
 - Keep search code only in `similarity.py` so the vector database can be swapped (Qdrant or pgvector at scale).
