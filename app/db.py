@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS users (
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id)
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT
 );
 CREATE TABLE IF NOT EXISTS designs (
     id TEXT PRIMARY KEY,
@@ -112,6 +113,7 @@ NEW_COLUMNS = {
         "review_note": "TEXT NOT NULL DEFAULT ''",
     },
     "records": {"reviewed_by": "TEXT NOT NULL DEFAULT ''"},
+    "sessions": {"created_at": "TEXT"},
 }
 
 

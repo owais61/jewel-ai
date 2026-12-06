@@ -1,9 +1,15 @@
 """JewelAI API. The tenant is always derived from the login token, never from the request."""
+import base64
+import html
+import io
+import os
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
+from PIL import Image
 
 from . import db
 from .schemas import (DecisionIn, DesignOut, GenerateIn, LoginIn, LoginOut, RecordOut,
@@ -21,15 +27,28 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="JewelAI", lifespan=lifespan)
 
 
+SESSION_HOURS = float(os.environ.get("JEWELAI_SESSION_HOURS", "12"))
+
+
+def bearer_token(authorization: str) -> str:
+    return authorization.removeprefix("Bearer ").strip()
+
+
 def current_user(authorization: str = Header(default="")) -> dict:
-    token = authorization.removeprefix("Bearer ").strip()
     with db.connect() as conn:
         row = conn.execute(
-            "SELECT u.* FROM users u JOIN sessions s ON s.user_id = u.id WHERE s.token = ?",
-            (token,),
+            "SELECT u.*, s.created_at AS session_started FROM users u"
+            " JOIN sessions s ON s.user_id = u.id WHERE s.token = ?",
+            (bearer_token(authorization),),
         ).fetchone()
     if not row:
         raise HTTPException(401, "Not signed in")
+    started = row["session_started"]
+    expired = not started or (
+        records.utc_now() - datetime.fromisoformat(started) > timedelta(hours=SESSION_HOURS)
+    )
+    if expired:
+        raise HTTPException(401, "Session expired. Sign in again.")
     return dict(row)
 
 
@@ -95,8 +114,16 @@ def login(body: LoginIn):
         if not user or not verify_password(body.password, user["password_hash"]):
             raise HTTPException(401, "Wrong email or password")
         token = new_token()
-        conn.execute("INSERT INTO sessions (token, user_id) VALUES (?, ?)", (token, user["id"]))
+        conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
+                     (token, user["id"], records.utc_now().isoformat()))
     return LoginOut(token=token, name=user["name"], role=user["role"])
+
+
+@app.post("/auth/logout")
+def logout(authorization: str = Header(default="")):
+    with db.connect() as conn:
+        conn.execute("DELETE FROM sessions WHERE token = ?", (bearer_token(authorization),))
+    return {"ok": True}
 
 
 MAX_RETRIES = 2  # extra tries per slot, so at most 3 images are made per slot
@@ -264,3 +291,56 @@ def list_records(user: dict = Depends(current_user)):
             (user["tenant_id"],),
         ).fetchall()
     return [RecordOut(**dict(r)) for r in rows]
+
+
+def thumbnail_data_uri(image_path: str, size: int = 420) -> str:
+    with Image.open(image_path) as img:
+        img = img.convert("RGB")
+        img.thumbnail((size, size))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=85)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+@app.get("/records/{record_id}/report", response_class=HTMLResponse)
+def ownership_report(record_id: str, user: dict = Depends(current_user)):
+    """Printable record of when a design was approved in this system. Not legal proof."""
+    with db.connect() as conn:
+        rec = conn.execute("SELECT * FROM records WHERE record_id = ? AND tenant_id = ?",
+                           (record_id, user["tenant_id"])).fetchone()
+        if not rec:
+            raise HTTPException(404, "Record not found")
+        design = conn.execute("SELECT * FROM designs WHERE id = ?", (rec["design_id"],)).fetchone()
+        owner = conn.execute("SELECT name FROM users WHERE id = ?", (rec["user_id"],)).fetchone()
+        downloads = conn.execute("SELECT created_at FROM downloads WHERE record_id = ?"
+                                 " ORDER BY id", (record_id,)).fetchall()
+    esc = html.escape
+    level = similarity.similarity_level(rec["similarity"])
+    review = esc(rec["reviewed_by"]) if rec["reviewed_by"] else "Not needed (automatic checks passed)"
+    log = "".join(f"<li>{esc(d['created_at'])}</li>" for d in downloads) or "<li>No downloads yet</li>"
+    page = f"""<!doctype html><html><head><meta charset="utf-8">
+<title>Design record {esc(record_id)}</title>
+<style>body{{font-family:Arial,sans-serif;max-width:780px;margin:32px auto;color:#1b1a2e}}
+h1{{font-size:24px}}table{{border-collapse:collapse;width:100%}}
+td{{border-bottom:1px solid #ddd;padding:8px;vertical-align:top}}td:first-child{{width:200px;font-weight:bold}}
+.note{{margin-top:24px;padding:12px;background:#f4efe3;font-size:14px}}code{{word-break:break-all}}</style>
+</head><body>
+<h1>Design record {esc(record_id)}</h1>
+<p><img src="{thumbnail_data_uri(design['image_path'])}" alt="Approved design" width="300"></p>
+<table>
+<tr><td>Jeweller</td><td>{esc(owner['name'])}</td></tr>
+<tr><td>Design ID</td><td>{esc(rec['design_id'])}</td></tr>
+<tr><td>Prompt</td><td>{esc(rec['prompt'])}</td></tr>
+<tr><td>Approved at (UTC)</td><td>{esc(rec['created_at'])}</td></tr>
+<tr><td>Image fingerprint (SHA-256)</td><td><code>{esc(rec['fingerprint'])}</code></td></tr>
+<tr><td>Similarity at approval</td><td>{rec['similarity']}% ({level})</td></tr>
+<tr><td>Quality check</td><td>{esc(rec['quality'])}</td></tr>
+<tr><td>Human review</td><td>{review}</td></tr>
+<tr><td>Downloads</td><td><ul>{log}</ul></td></tr>
+</table>
+<div class="note">This record shows that the design was created and approved in this system at the
+time above. The similarity score only compares against the reference library and protected designs
+of this system. It is not legal proof of ownership, originality or registrability. Ask a legal
+professional about design registration.</div>
+</body></html>"""
+    return HTMLResponse(page)
