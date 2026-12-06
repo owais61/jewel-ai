@@ -24,7 +24,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `scripts/index_references.py`: adds images from `data/reference_images/` to the library
 - `app/services/quality.py`: basic size and blank-image check
 - `app/services/records.py`: approve rules, fingerprint (SHA-256), record IDs (`DR-<tenant>-<year>-0001`)
-- `ui/streamlit_app.py`: demo UI
+- `ui/streamlit_app.py`: demo UI (jeweller pages and the reviewer's review queue)
 - `tests/`: tests (22 passing; a small colour-histogram stand-in replaces CLIP in tests)
 - `Dockerfile`, `docker-compose.yml`, `.dockerignore`: run API (:8000) and UI (:8501) in containers, `data/` is a volume
 - `.github/workflows/tests.yml`: `pytest` job runs the tests, `demo` job builds the containers and runs `scripts/demo_check.py` (pushes to main and pull requests)
@@ -39,9 +39,10 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - GitHub Actions run for the Phase 4 commit checked: green, 21 tests passed.
 - Demo UI fixes: status and Download button update right after Approve / Send for review, generate waits up to 10 minutes (first CLIP download is slow), a clear message if the API does not answer. Covered by `tests/test_ui.py`.
 - Added `scripts/demo_check.py` (two-jeweller demo flow against a running API) and a `demo` job in the workflow that builds the containers and runs it with real CLIP. First run green: containers built, API and UI answered, reference indexing worked. Real CLIP: empty library scored 0; after A approved, B's 4 placeholder designs scored 95.5-98.2 (High, protected), each after 3 attempts.
-
-## In progress (finish these first)
-Backend DONE: human review (`reviewer@demo.test`, `GET /review/queue`, `POST /review/{id}/decision`), printable ownership report (`GET /records/{record_id}/report`, HTML), session expiry (12 h, `JEWELAI_SESSION_HOURS`) and `POST /auth/logout`. 34 tests pass. LEFT: Streamlit UI for these (reviewer page, Rejected note on cards, report download on the Records page, sign-out calls logout), then README and this file.
+- Human review (done, with UI): reviewer login `reviewer@demo.test`, review queue page, approve or reject with a note, append-only `reviews` table. A reviewer can approve a High match against the reference library but NOT one that matches another jeweller's protected design (409). Only drafts can be sent for review.
+- Ownership report (done): `GET /records/{record_id}/report` returns a printable HTML page (image, fingerprint, scores, review, downloads, not-legal-proof note); Records page has a download button. Private to the owner, prompt is HTML-escaped.
+- Session security (done): sessions expire after 12 h (`JEWELAI_SESSION_HOURS`), `POST /auth/logout`, the UI returns to the login page when a session expires.
+- 36 tests pass. Checked end to end with the Streamlit test runner against a live API and a stand-in embedder.
 
 ## Next task
 Check real image generation and tune the thresholds. Needs Cloudflare keys.
@@ -51,8 +52,7 @@ Check real image generation and tune the thresholds. Needs Cloudflare keys.
 4. Update this file.
 
 ## Later phases
-- Later: PostgreSQL.
-- Also later: human review workflow, exclusivity rules, ownership report, security review.
+- Later: PostgreSQL, private cloud storage, reference image upload page, real expert-review tooling (assignment, audit views), security review before any real use (change the demo password, HTTPS, rate limits).
 
 ## Notes
 - Phase 4: Docker files and the GitHub Actions workflow exist. The workflow builds and runs the containers (`demo` job).

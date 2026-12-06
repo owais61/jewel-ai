@@ -17,10 +17,15 @@ st.set_page_config(page_title="JewelAI", layout="wide")
 def call(method, path, timeout=120, **kw):
     headers = {"Authorization": f"Bearer {st.session_state.get('token', '')}"}
     try:
-        return requests.request(method, f"{API}{path}", headers=headers, timeout=timeout, **kw)
+        r = requests.request(method, f"{API}{path}", headers=headers, timeout=timeout, **kw)
     except requests.RequestException:
         st.error("Could not get a reply from the API. Check that it is running, then try again.")
         st.stop()
+    if r.status_code == 401 and st.session_state.get("token"):
+        st.session_state.clear()  # session expired: sign in again
+        st.session_state["notice_login"] = "Session expired. Please sign in again."
+        st.rerun()
+    return r
 
 
 def square_image(design_id, size=512):
@@ -44,13 +49,16 @@ def show_error(r):
 
 def login_page():
     st.title("JewelAI")
-    st.caption("Demo accounts: a@demo.test, b@demo.test, c@demo.test (password in README)")
+    if "notice_login" in st.session_state:
+        st.info(st.session_state.pop("notice_login"))
+    st.caption("Demo accounts: a@demo.test, b@demo.test, c@demo.test, reviewer@demo.test (password in README)")
     email = st.text_input("Email")
     password = st.text_input("Password", type="password")
     if st.button("Sign in"):
         r = call("POST", "/auth/login", json={"email": email, "password": password})
         if r.ok:
-            st.session_state.update(token=r.json()["token"], name=r.json()["name"])
+            st.session_state.update(token=r.json()["token"], name=r.json()["name"],
+                                    role=r.json().get("role", "jeweller"))
             st.rerun()
         else:
             show_error(r)
@@ -65,6 +73,8 @@ def design_card(d, key):
         st.write(f"**Similarity:** {BADGE[d['similarity_level']]} ({d['similarity']}%)")
         st.write(f"**Quality:** {d['quality']}")
         st.write(f"**Status:** {d['status']}")
+        if d["status"] == "Rejected":
+            st.error(f"Rejected by reviewer: {d.get('review_note') or 'no reason given'}")
         if d["attempts"] > 1:
             st.caption(f"Regenerated {d['attempts'] - 1} time(s) to avoid a match")
         if d["similarity_level"] == "High":
@@ -80,7 +90,7 @@ def design_card(d, key):
             st.rerun()  # redraw so the status and the Download button are up to date
         else:
             show_error(r)
-    review_off = d["status"] in ("Approved", "Under review")
+    review_off = d["status"] != "Draft"
     if st.button("Send for review", key=f"r{key}", disabled=review_off, width="stretch"):
         call("POST", f"/designs/{d['id']}/review")
         st.rerun()
@@ -132,28 +142,74 @@ def gallery_page():
 def records_page():
     st.header("Design records")
     rows = call("GET", "/records").json()
-    if rows:
-        st.dataframe(rows, width="stretch")
-    else:
+    if not rows:
         st.info("No approved designs yet.")
+        return
+    st.dataframe(rows, width="stretch")
+    st.subheader("Ownership report")
+    record_id = st.selectbox("Record", [r["record_id"] for r in rows])
+    r = call("GET", f"/records/{record_id}/report")
+    if r.ok:
+        st.download_button("Download report (open it and print or save as PDF)", r.content,
+                           file_name=f"{record_id}.html", mime="text/html")
+    st.caption("The report shows when the design was approved here. It is not legal proof of ownership.")
+
+
+def review_page():
+    st.header("Review queue")
+    queue = call("GET", "/review/queue").json()
+    if not queue:
+        st.info("Nothing is waiting for review.")
+        return
+    for item in queue:
+        left, right = st.columns([1, 2], vertical_alignment="top")
+        with left:
+            r = call("GET", f"/review/{item['design_id']}/image")
+            if r.ok:
+                st.image(r.content, width="stretch")
+        with right:
+            st.write(f"**Jeweller:** {item['tenant_id']}")
+            st.write(f"**Prompt:** {item['prompt']}")
+            st.write(f"**Similarity:** {BADGE[item['similarity_level']]} ({item['similarity']}%, "
+                     f"matched against {item['match_source']} designs)")
+            st.write(f"**Quality:** {item['quality']}  |  **Tries:** {item['attempts']}")
+            note = st.text_input("Note for the jeweller", key=f"n{item['design_id']}")
+            c1, c2 = st.columns(2)
+            for column, label, decision in ((c1, "Approve", "approve"), (c2, "Reject", "reject")):
+                if column.button(label, key=f"{decision}{item['design_id']}", width="stretch"):
+                    res = call("POST", f"/review/{item['design_id']}/decision",
+                               json={"decision": decision, "note": note})
+                    if res.ok:
+                        st.session_state["notice"] = f"Design {decision}d."
+                        st.rerun()
+                    else:
+                        show_error(res)
+        st.divider()
 
 
 if "token" not in st.session_state:
     login_page()
 else:
-    page = st.sidebar.radio("Menu", ["Create", "My designs", "Records"])
+    is_reviewer = st.session_state.get("role") == "reviewer"
+    pages = ({"Review queue": review_page} if is_reviewer else
+             {"Create": create_page, "My designs": gallery_page, "Records": records_page})
+    page = st.sidebar.radio("Menu", list(pages))
     st.sidebar.write(st.session_state["name"])
     try:
         source = requests.get(f"{API}/status", timeout=5).json()["image_provider"]
     except Exception:
         source = "unknown"
-    if source == "cloudflare":
-        st.sidebar.caption("Image source: FLUX (Cloudflare)")
-    else:
-        st.sidebar.warning("Image source: placeholder shapes. Cloudflare keys not loaded.")
+    if not is_reviewer:
+        if source == "cloudflare":
+            st.sidebar.caption("Image source: FLUX (Cloudflare)")
+        else:
+            st.sidebar.warning("Image source: placeholder shapes. Cloudflare keys not loaded.")
     if st.sidebar.button("Sign out"):
-        st.session_state.clear()
+        try:
+            call("POST", "/auth/logout")
+        finally:
+            st.session_state.clear()
         st.rerun()
     if "notice" in st.session_state:
         st.success(st.session_state.pop("notice"))
-    {"Create": create_page, "My designs": gallery_page, "Records": records_page}[page]()
+    pages[page]()

@@ -7,6 +7,8 @@ Platform where each jeweller creates, checks and protects their own jewellery de
 - Describe a design in a prompt, get 2-4 generated images.
 - Every image gets a similarity check and a quality check.
 - Approved or downloaded designs get an append-only design record (record ID, image fingerprint, scores, timestamp). No QR codes.
+- Designs that look too similar are regenerated automatically, and designs approved by one jeweller are protected from look-alikes by another (first approved wins).
+- A human reviewer can approve or reject flagged designs. Every record has a printable ownership report.
 - A similarity score is a warning, not proof of originality or copying.
 
 ## Tech stack
@@ -38,11 +40,14 @@ docker compose up --build    # UI on http://localhost:8501
 ```
 The first generation downloads the similarity model, so it can take a few minutes.
 
-Demo logins: a@demo.test, b@demo.test, c@demo.test. Password: `jewelai123` (demo only).
+Demo logins: a@demo.test, b@demo.test, c@demo.test (jewellers) and reviewer@demo.test (reviewer). Password: `jewelai123` (demo only). Sessions expire after 12 hours (`JEWELAI_SESSION_HOURS`).
 
 ## Demo walkthrough
 1. Sign in as `a@demo.test`, generate a design, approve one and download it. See it under Records.
 2. Sign in as `b@demo.test` and generate the same prompt. Designs close to A's approved one show a protected warning and cannot be approved.
+
+3. On any card press **Send for review**. Sign in as `reviewer@demo.test`, open the review queue and approve or reject with a note. The jeweller sees the result.
+4. Open **Records** as a jeweller and download the ownership report for a record.
 
 Without Cloudflare keys the placeholder images all look alike to the similarity model, so after one approval every design of another jeweller scores High. Use real images to show anything else.
 
