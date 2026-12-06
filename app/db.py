@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
     tenant_id TEXT NOT NULL,
     name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'jeweller'
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
@@ -33,7 +34,8 @@ CREATE TABLE IF NOT EXISTS designs (
     status TEXT NOT NULL DEFAULT 'Draft',
     created_at TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 1,
-    match_source TEXT NOT NULL DEFAULT 'reference'
+    match_source TEXT NOT NULL DEFAULT 'reference',
+    review_note TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS records (
     record_id TEXT PRIMARY KEY,
@@ -44,6 +46,16 @@ CREATE TABLE IF NOT EXISTS records (
     fingerprint TEXT NOT NULL,
     similarity REAL NOT NULL,
     quality TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    reviewed_by TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    design_id TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    reviewer_id INTEGER NOT NULL,
+    decision TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS downloads (
@@ -57,6 +69,10 @@ CREATE TRIGGER IF NOT EXISTS records_no_update BEFORE UPDATE ON records
 BEGIN SELECT RAISE(ABORT, 'records are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS records_no_delete BEFORE DELETE ON records
 BEGIN SELECT RAISE(ABORT, 'records are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS reviews_no_update BEFORE UPDATE ON reviews
+BEGIN SELECT RAISE(ABORT, 'reviews are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS reviews_no_delete BEFORE DELETE ON reviews
+BEGIN SELECT RAISE(ABORT, 'reviews are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS downloads_no_update BEFORE UPDATE ON downloads
 BEGIN SELECT RAISE(ABORT, 'downloads are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS downloads_no_delete BEFORE DELETE ON downloads
@@ -64,9 +80,10 @@ BEGIN SELECT RAISE(ABORT, 'downloads are append-only'); END;
 """
 
 DEMO_USERS = [
-    ("A", "Jeweller A", "a@demo.test"),
-    ("B", "Jeweller B", "b@demo.test"),
-    ("C", "Jeweller C", "c@demo.test"),
+    ("A", "Jeweller A", "a@demo.test", "jeweller"),
+    ("B", "Jeweller B", "b@demo.test", "jeweller"),
+    ("C", "Jeweller C", "c@demo.test", "jeweller"),
+    ("REVIEW", "Reviewer", "reviewer@demo.test", "reviewer"),
 ]
 
 
@@ -87,27 +104,34 @@ def connect():
         conn.close()
 
 
-NEW_DESIGN_COLUMNS = {
-    "attempts": "INTEGER NOT NULL DEFAULT 1",
-    "match_source": "TEXT NOT NULL DEFAULT 'reference'",
+NEW_COLUMNS = {
+    "users": {"role": "TEXT NOT NULL DEFAULT 'jeweller'"},
+    "designs": {
+        "attempts": "INTEGER NOT NULL DEFAULT 1",
+        "match_source": "TEXT NOT NULL DEFAULT 'reference'",
+        "review_note": "TEXT NOT NULL DEFAULT ''",
+    },
+    "records": {"reviewed_by": "TEXT NOT NULL DEFAULT ''"},
 }
 
 
 def _migrate(conn) -> None:
     """Add columns that older database files do not have yet."""
-    existing = {row["name"] for row in conn.execute("PRAGMA table_info(designs)")}
-    for column, ddl in NEW_DESIGN_COLUMNS.items():
-        if column not in existing:
-            conn.execute(f"ALTER TABLE designs ADD COLUMN {column} {ddl}")
+    for table, columns in NEW_COLUMNS.items():
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for column, ddl in columns.items():
+            if column not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
         _migrate(conn)
-        if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
-            for tenant, name, email in DEMO_USERS:
+        for tenant, name, email, role in DEMO_USERS:
+            if not conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
                 conn.execute(
-                    "INSERT INTO users (tenant_id, name, email, password_hash) VALUES (?,?,?,?)",
-                    (tenant, name, email, hash_password(DEMO_PASSWORD)),
+                    "INSERT INTO users (tenant_id, name, email, password_hash, role)"
+                    " VALUES (?,?,?,?,?)",
+                    (tenant, name, email, hash_password(DEMO_PASSWORD), role),
                 )

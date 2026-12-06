@@ -9,6 +9,7 @@ class LoginIn(BaseModel):
 class LoginOut(BaseModel):
     token: str
     name: str
+    role: str = "jeweller"
 
 
 class GenerateIn(BaseModel):
@@ -27,6 +28,7 @@ class DesignOut(BaseModel):
     can_approve: bool
     attempts: int = 1
     match_source: str = "reference"
+    review_note: str = ""
 
 
 class RecordOut(BaseModel):
@@ -38,3 +40,21 @@ class RecordOut(BaseModel):
     quality: str
     created_at: str
     downloads: int
+    reviewed_by: str = ""
+
+
+class ReviewItem(BaseModel):
+    design_id: str
+    tenant_id: str
+    prompt: str
+    similarity: float
+    similarity_level: str
+    quality: str
+    match_source: str
+    attempts: int
+    created_at: str
+
+
+class DecisionIn(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    note: str = Field(default="", max_length=500)

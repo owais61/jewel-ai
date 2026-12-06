@@ -83,7 +83,8 @@ def test_other_jewellers_protected_designs_block_new_ones(client, fixed_image_ge
     assert blocked["match_source"] == "protected"
     assert blocked["similarity_level"] == "High" and blocked["can_approve"] is False
     assert set(blocked) == {"id", "prompt", "similarity", "similarity_level", "quality",
-                            "status", "created_at", "can_approve", "attempts", "match_source"}
+                            "status", "created_at", "can_approve", "attempts", "match_source",
+                            "review_note"}
 
 
 def test_first_approved_wins(client, fixed_image_generator):

@@ -6,7 +6,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 
 from . import db
-from .schemas import DesignOut, GenerateIn, LoginIn, LoginOut, RecordOut
+from .schemas import (DecisionIn, DesignOut, GenerateIn, LoginIn, LoginOut, RecordOut,
+                      ReviewItem)
 from .security import new_token, verify_password
 from .services import generator, quality, records, similarity
 
@@ -39,6 +40,7 @@ def design_out(row) -> DesignOut:
         similarity_level=row["similarity_level"], quality=row["quality"],
         status=row["status"], created_at=row["created_at"], can_approve=ok,
         attempts=row["attempts"], match_source=row["match_source"],
+        review_note=row["review_note"],
     )
 
 
@@ -51,6 +53,41 @@ def own_design(conn, design_id: str, user: dict):
     return row
 
 
+@app.get("/status")
+def status():
+    """Which image source is active: 'cloudflare' (real FLUX images) or 'mock' (placeholders)."""
+    return {"image_provider": generator.provider()}
+
+
+def current_reviewer(user: dict = Depends(current_user)) -> dict:
+    if user["role"] != "reviewer":
+        raise HTTPException(403, "Reviewers only")
+    return user
+
+
+def create_record(conn, design, reviewed_by: str = ""):
+    """Approve a design: write the append-only record and protect the design.
+    Blocks designs too close to another jeweller's protected design (first approved wins)."""
+    tenant_id = design["tenant_id"]
+    conflict = similarity.check_protected(design["image_path"], tenant_id)
+    if similarity.similarity_level(conflict) == "High":
+        raise HTTPException(409, "Too similar to an already protected design. Regenerate.")
+    now = records.utc_now()
+    record_id = records.next_record_id(conn, tenant_id, now)
+    conn.execute(
+        "INSERT INTO records (record_id, tenant_id, user_id, design_id, prompt, fingerprint,"
+        " similarity, quality, created_at, reviewed_by) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (record_id, tenant_id, design["user_id"], design["id"], design["prompt"],
+         records.fingerprint(design["image_path"]), design["similarity"], design["quality"],
+         now.isoformat(), reviewed_by),
+    )
+    conn.execute("UPDATE designs SET status = 'Approved' WHERE id = ?", (design["id"],))
+    similarity.add_protected(design["image_path"], design["id"], tenant_id)
+    return conn.execute(
+        "SELECT *, 0 AS downloads FROM records WHERE record_id = ?", (record_id,)
+    ).fetchone()
+
+
 @app.post("/auth/login", response_model=LoginOut)
 def login(body: LoginIn):
     with db.connect() as conn:
@@ -59,7 +96,7 @@ def login(body: LoginIn):
             raise HTTPException(401, "Wrong email or password")
         token = new_token()
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (?, ?)", (token, user["id"]))
-    return LoginOut(token=token, name=user["name"])
+    return LoginOut(token=token, name=user["name"], role=user["role"])
 
 
 MAX_RETRIES = 2  # extra tries per slot, so at most 3 images are made per slot
@@ -128,8 +165,8 @@ def design_image(design_id: str, user: dict = Depends(current_user)):
 def send_for_review(design_id: str, user: dict = Depends(current_user)):
     with db.connect() as conn:
         row = own_design(conn, design_id, user)
-        if row["status"] == "Approved":
-            raise HTTPException(400, "Already approved")
+        if row["status"] != "Draft":
+            raise HTTPException(400, "Only a draft can be sent for review")
         conn.execute("UPDATE designs SET status = 'Under review' WHERE id = ?", (design_id,))
         row = own_design(conn, design_id, user)
     return design_out(row)
@@ -142,24 +179,62 @@ def approve(design_id: str, user: dict = Depends(current_user)):
         ok, reason = records.can_approve(row)
         if not ok:
             raise HTTPException(400, reason)
-        conflict = similarity.check_protected(row["image_path"], user["tenant_id"])
-        if similarity.similarity_level(conflict) == "High":
-            raise HTTPException(409, "Too similar to an already protected design. Regenerate.")
-        now = records.utc_now()
-        record_id = records.next_record_id(conn, user["tenant_id"], now)
-        conn.execute(
-            "INSERT INTO records (record_id, tenant_id, user_id, design_id, prompt, fingerprint,"
-            " similarity, quality, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-            (record_id, user["tenant_id"], user["id"], design_id, row["prompt"],
-             records.fingerprint(row["image_path"]), row["similarity"], row["quality"],
-             now.isoformat()),
-        )
-        conn.execute("UPDATE designs SET status = 'Approved' WHERE id = ?", (design_id,))
-        similarity.add_protected(row["image_path"], design_id, user["tenant_id"])
-        rec = conn.execute(
-            "SELECT *, 0 AS downloads FROM records WHERE record_id = ?", (record_id,)
-        ).fetchone()
+        rec = create_record(conn, row)
     return RecordOut(**dict(rec))
+
+
+# ---- human review (reviewer role only) ----
+
+def review_row(conn, design_id: str):
+    row = conn.execute("SELECT * FROM designs WHERE id = ?", (design_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Design not found")
+    return row
+
+
+@app.get("/review/queue", response_model=list[ReviewItem])
+def review_queue(reviewer: dict = Depends(current_reviewer)):
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM designs WHERE status = 'Under review' ORDER BY rowid"
+        ).fetchall()
+    return [ReviewItem(design_id=r["id"], tenant_id=r["tenant_id"], prompt=r["prompt"],
+                       similarity=r["similarity"], similarity_level=r["similarity_level"],
+                       quality=r["quality"], match_source=r["match_source"],
+                       attempts=r["attempts"], created_at=r["created_at"]) for r in rows]
+
+
+@app.get("/review/{design_id}/image")
+def review_image(design_id: str, reviewer: dict = Depends(current_reviewer)):
+    with db.connect() as conn:
+        row = review_row(conn, design_id)
+    if row["status"] != "Under review":
+        raise HTTPException(404, "Design is not under review")
+    return FileResponse(row["image_path"], media_type="image/png")
+
+
+@app.post("/review/{design_id}/decision")
+def review_decision(design_id: str, body: DecisionIn,
+                    reviewer: dict = Depends(current_reviewer)):
+    with db.connect() as conn:
+        row = review_row(conn, design_id)
+        if row["status"] != "Under review":
+            raise HTTPException(400, "Design is not waiting for review")
+        result = {"design_id": design_id, "decision": body.decision, "record_id": None}
+        if body.decision == "approve":
+            if row["quality"] != "Pass" or not row["scan_complete"]:
+                raise HTTPException(400, "Quality check failed or scan not completed")
+            result["record_id"] = create_record(conn, row, reviewed_by=reviewer["name"])["record_id"]
+        else:
+            conn.execute("UPDATE designs SET status = 'Rejected', review_note = ? WHERE id = ?",
+                         (body.note, design_id))
+        conn.execute(
+            "INSERT INTO reviews (design_id, tenant_id, reviewer_id, decision, note, created_at)"
+            " VALUES (?,?,?,?,?,?)",
+            (design_id, row["tenant_id"], reviewer["id"], body.decision, body.note,
+             records.utc_now().isoformat()),
+        )
+    return result
 
 
 @app.post("/designs/{design_id}/download")

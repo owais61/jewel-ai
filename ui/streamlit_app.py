@@ -143,6 +143,14 @@ if "token" not in st.session_state:
 else:
     page = st.sidebar.radio("Menu", ["Create", "My designs", "Records"])
     st.sidebar.write(st.session_state["name"])
+    try:
+        source = requests.get(f"{API}/status", timeout=5).json()["image_provider"]
+    except Exception:
+        source = "unknown"
+    if source == "cloudflare":
+        st.sidebar.caption("Image source: FLUX (Cloudflare)")
+    else:
+        st.sidebar.warning("Image source: placeholder shapes. Cloudflare keys not loaded.")
     if st.sidebar.button("Sign out"):
         st.session_state.clear()
         st.rerun()

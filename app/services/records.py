@@ -5,14 +5,18 @@ from pathlib import Path
 
 
 def can_approve(design) -> tuple[bool, str]:
+    if design["status"] == "Approved":
+        return False, "Already approved"
+    if design["status"] == "Under review":
+        return False, "Waiting for human review"
+    if design["status"] == "Rejected":
+        return False, "Rejected by the reviewer"
     if not design["scan_complete"]:
         return False, "Similarity scan not completed"
     if design["quality"] != "Pass":
         return False, "Quality check failed"
     if design["similarity_level"] == "High":
         return False, "High similarity: regenerate or send for review"
-    if design["status"] == "Approved":
-        return False, "Already approved"
     return True, ""
 
 

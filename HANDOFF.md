@@ -40,6 +40,9 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Demo UI fixes: status and Download button update right after Approve / Send for review, generate waits up to 10 minutes (first CLIP download is slow), a clear message if the API does not answer. Covered by `tests/test_ui.py`.
 - Added `scripts/demo_check.py` (two-jeweller demo flow against a running API) and a `demo` job in the workflow that builds the containers and runs it with real CLIP. First run green: containers built, API and UI answered, reference indexing worked. Real CLIP: empty library scored 0; after A approved, B's 4 placeholder designs scored 95.5-98.2 (High, protected), each after 3 attempts.
 
+## In progress (finish these first)
+Human review, ownership report and session security. Backend for review is DONE (reviewer login `reviewer@demo.test`, `GET /review/queue`, `POST /review/{id}/decision`, append-only `reviews` table, tests in `tests/test_review.py`). LEFT: reviewer page in the Streamlit UI, "Rejected" status text in the card, printable ownership report (`GET /records/{record_id}/report`), session expiry and logout, then docs. `GET /status` tells which image source is active.
+
 ## Next task
 Check real image generation and tune the thresholds. Needs Cloudflare keys.
 1. Set the two Cloudflare variables in `.env`, generate designs and confirm the images look right.
