@@ -155,6 +155,31 @@ def records_page():
     st.caption("The report shows when the design was approved here. It is not legal proof of ownership.")
 
 
+def library_page():
+    st.header("Reference library")
+    info = call("GET", "/library")
+    if info.ok:
+        st.metric("Images in the library", info.json()["count"])
+    st.caption("New designs are compared with these images. Only upload images you have the right to use.")
+    uploads = st.file_uploader("Add images", type=["png", "jpg", "jpeg", "webp"],
+                               accept_multiple_files=True,
+                               key=f"uploader{st.session_state.get('uploader_round', 0)}")
+    if uploads and st.button("Add to library"):
+        added, failed = 0, []
+        with st.spinner("Adding images (the first one can be slow while the model loads)..."):
+            for f in uploads:
+                r = call("POST", "/library/upload", timeout=GENERATE_TIMEOUT,
+                         params={"filename": f.name}, data=f.getvalue())
+                if r.ok:
+                    added += 1
+                else:
+                    failed.append(f"{f.name}: {r.json().get('detail', 'failed')}")
+        st.session_state["uploader_round"] = st.session_state.get("uploader_round", 0) + 1
+        st.session_state["notice"] = f"Added {added} image(s)." + (
+            " Problems: " + "; ".join(failed) if failed else "")
+        st.rerun()
+
+
 def review_page():
     st.header("Review queue")
     queue = call("GET", "/review/queue").json()
@@ -191,7 +216,7 @@ if "token" not in st.session_state:
     login_page()
 else:
     is_reviewer = st.session_state.get("role") == "reviewer"
-    pages = ({"Review queue": review_page} if is_reviewer else
+    pages = ({"Review queue": review_page, "Reference library": library_page} if is_reviewer else
              {"Create": create_page, "My designs": gallery_page, "Records": records_page})
     page = st.sidebar.radio("Menu", list(pages))
     st.sidebar.write(st.session_state["name"])

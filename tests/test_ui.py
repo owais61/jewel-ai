@@ -80,7 +80,7 @@ def test_reviewer_sees_only_the_review_queue(monkeypatch):
     app.run()
     assert app.header[0].value == "Review queue"
     assert [r.label for r in app.sidebar.radio] == ["Menu"]
-    assert app.sidebar.radio[0].options == ["Review queue"]
+    assert app.sidebar.radio[0].options == ["Review queue", "Reference library"]
     app.text_input[0].set_value("Looks like a known pattern")
     button(app, "Reject").click().run()
     assert sent == [{"decision": "reject", "note": "Looks like a known pattern"}]
@@ -98,3 +98,24 @@ def test_expired_session_returns_to_login(monkeypatch):
     app.sidebar.radio[0].set_value("My designs").run()  # this page calls the API
     assert "token" not in app.session_state
     assert "Session expired" in app.info[0].value
+
+
+def test_reviewer_library_page_shows_the_count(monkeypatch):
+    def fake(method, url, **kw):
+        if url.endswith("/library"):
+            return Reply({"count": 490})
+        failed = Reply()
+        failed.ok = False
+        failed.status_code = 404
+        return failed
+
+    monkeypatch.setattr(requests, "request", fake)
+    app = AppTest.from_file(UI)
+    app.session_state["token"] = "t"
+    app.session_state["name"] = "Reviewer"
+    app.session_state["role"] = "reviewer"
+    app.run()
+    app.sidebar.radio[0].set_value("Reference library").run()
+    assert app.header[0].value == "Reference library"
+    assert app.metric[0].value == "490"
+    assert not app.exception

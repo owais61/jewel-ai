@@ -47,7 +47,8 @@ Demo logins: a@demo.test, b@demo.test, c@demo.test (jewellers) and reviewer@demo
 2. Sign in as `b@demo.test` and generate the same prompt. Designs close to A's approved one show a protected warning and cannot be approved.
 
 3. On any card press **Send for review**. Sign in as `reviewer@demo.test`, open the review queue and approve or reject with a note. The jeweller sees the result.
-4. Open **Records** as a jeweller and download the ownership report for a record.
+4. As the reviewer, open **Reference library** to see how many images are indexed and to upload more (only upload images you may use).
+5. Open **Records** as a jeweller and download the ownership report for a record.
 
 Without Cloudflare keys the placeholder images all look alike to the similarity model, so after one approval every design of another jeweller scores High. Use real images to show anything else.
 

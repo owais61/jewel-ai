@@ -3,11 +3,14 @@ import base64
 import html
 import io
 import os
+import re
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image
 
@@ -344,3 +347,41 @@ of this system. It is not legal proof of ownership, originality or registrabilit
 professional about design registration.</div>
 </body></html>"""
     return HTMLResponse(page)
+
+
+# ---- reference library (reviewer only) ----
+
+LIBRARY_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+@app.get("/library")
+def library_info(reviewer: dict = Depends(current_reviewer)):
+    return {"count": similarity.reference_count()}
+
+
+@app.post("/library/upload")
+async def library_upload(request: Request, filename: str,
+                         reviewer: dict = Depends(current_reviewer)):
+    """Add one image (sent as the raw request body) to the reference library."""
+    suffix = Path(filename).suffix.lower()
+    if suffix not in LIBRARY_EXTENSIONS:
+        raise HTTPException(400, "Only png, jpg, jpeg or webp images are allowed")
+    data = await request.body()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Image is larger than 10 MB")
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            img.verify()
+    except Exception:
+        raise HTTPException(400, "This file is not a valid image")
+    folder = db.data_dir() / "reference_images"
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = re.sub(r"[^A-Za-z0-9_-]", "_", Path(filename).stem)[:60] or "image"
+    name, n = f"{stem}{suffix}", 1
+    while (folder / name).exists():  # never overwrite an earlier reference image
+        n += 1
+        name = f"{stem}-{n}{suffix}"
+    (folder / name).write_bytes(data)
+    similarity.add_reference(folder / name, ref_id=name)
+    return {"name": name, "count": similarity.reference_count()}

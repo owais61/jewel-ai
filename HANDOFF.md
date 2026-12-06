@@ -42,7 +42,8 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Human review (done, with UI): reviewer login `reviewer@demo.test`, review queue page, approve or reject with a note, append-only `reviews` table. A reviewer can approve a High match against the reference library but NOT one that matches another jeweller's protected design (409). Only drafts can be sent for review.
 - Ownership report (done): `GET /records/{record_id}/report` returns a printable HTML page (image, fingerprint, scores, review, downloads, not-legal-proof note); Records page has a download button. Private to the owner, prompt is HTML-escaped.
 - Session security (done): sessions expire after 12 h (`JEWELAI_SESSION_HOURS`), `POST /auth/logout`, the UI returns to the login page when a session expires.
-- 36 tests pass. Checked end to end with the Streamlit test runner against a live API and a stand-in embedder.
+- Reference library upload (done): reviewer-only page "Reference library" with the image count and a multi-file uploader. `POST /library/upload?filename=...` takes the raw image bytes (png, jpg, jpeg, webp, max 10 MB, checked with Pillow, filename cleaned, never overwrites), saves it in `data/reference_images/` and indexes it. `GET /library` gives the count. Jewellers get 403.
+- 43 tests pass. Checked end to end with the Streamlit test runner against a live API and a stand-in embedder.
 
 ## Next task
 Check real image generation and tune the thresholds. Needs Cloudflare keys.
@@ -52,7 +53,7 @@ Check real image generation and tune the thresholds. Needs Cloudflare keys.
 4. Update this file.
 
 ## Later phases
-- Later: PostgreSQL, private cloud storage, reference image upload page, real expert-review tooling (assignment, audit views), security review before any real use (change the demo password, HTTPS, rate limits).
+- Later: PostgreSQL, private cloud storage, real expert-review tooling (assignment, audit views), security review before any real use (change the demo password, HTTPS, rate limits).
 
 ## Notes
 - Phase 4: Docker files and the GitHub Actions workflow exist. The workflow builds and runs the containers (`demo` job).
