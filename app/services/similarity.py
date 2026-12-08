@@ -8,11 +8,15 @@ from pathlib import Path
 
 import chromadb
 
+import os
+
 from ..db import data_dir
 from .embedder import embed_image
 
-HIGH_THRESHOLD = 70.0
-MEDIUM_THRESHOLD = 40.0
+# Defaults are a guess. Measure with `python -m scripts.calibrate` and set the two
+# environment variables instead of editing code.
+HIGH_THRESHOLD = float(os.environ.get("JEWELAI_HIGH_THRESHOLD", "70"))
+MEDIUM_THRESHOLD = float(os.environ.get("JEWELAI_MEDIUM_THRESHOLD", "40"))
 COLLECTION = "reference_designs"
 PROTECTED = "protected_designs"
 

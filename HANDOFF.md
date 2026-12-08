@@ -47,6 +47,8 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Jewellery passport (done): after a record exists, the owner enters gold carat/weight, stones, maker and date once (append-only, 409 on a second try). `GET /records/{id}/passport/qr` gives a QR PNG pointing to the public page `/p/{public_id}` (no login, shows details, design image, record ID, fingerprint, a not-verified note). Records page has a form and QR download. Set `JEWELAI_PUBLIC_URL` to the real address so the QR works on phones. Details are self-declared, not verified.
 - 46 tests pass. Checked end to end with the Streamlit test runner against a live API and a stand-in embedder.
 
+- Thresholds are now env variables (`JEWELAI_HIGH_THRESHOLD`, `JEWELAI_MEDIUM_THRESHOLD`) and `python -m scripts.calibrate` suggests values from the reference images. User reported with 491 real reference images every score was 88-90+, so the 70/40 defaults are too low for real CLIP scores.
+
 ## Next task
 Check real image generation and tune the thresholds. Needs Cloudflare keys.
 1. Set the two Cloudflare variables in `.env`, generate designs and confirm the images look right.
