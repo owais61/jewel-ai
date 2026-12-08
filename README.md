@@ -6,9 +6,10 @@ Platform where each jeweller creates, checks and protects their own jewellery de
 - Each jeweller has a private account (own login, prompts, designs, history).
 - Describe a design in a prompt, get 2-4 generated images.
 - Every image gets a similarity check and a quality check.
-- Approved or downloaded designs get an append-only design record (record ID, image fingerprint, scores, timestamp). No QR codes.
+- Approved or downloaded designs get an append-only design record (record ID, image fingerprint, scores, timestamp). Design records have no QR codes.
 - Designs that look too similar are regenerated automatically, and designs approved by one jeweller are protected from look-alikes by another (first approved wins).
 - A human reviewer can approve or reject flagged designs. Every record has a printable ownership report.
+- Jewellery passport: for the finished piece, a QR opens a public page with gold carat and weight, stones, maker and date (entered by the jeweller, not verified).
 - A similarity score is a warning, not proof of originality or copying.
 
 ## Tech stack

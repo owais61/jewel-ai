@@ -11,12 +11,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from PIL import Image
 
 from . import db
-from .schemas import (DecisionIn, DesignOut, GenerateIn, LoginIn, LoginOut, RecordOut,
-                      ReviewItem)
+import json
+
+from .schemas import (DecisionIn, DesignOut, GenerateIn, LoginIn, LoginOut, PassportIn,
+                      PassportOut, RecordOut, ReviewItem)
 from .security import new_token, verify_password
 from .services import generator, quality, records, similarity
 
@@ -345,6 +347,102 @@ td{{border-bottom:1px solid #ddd;padding:8px;vertical-align:top}}td:first-child{
 time above. The similarity score only compares against the reference library and protected designs
 of this system. It is not legal proof of ownership, originality or registrability. Ask a legal
 professional about design registration.</div>
+</body></html>"""
+    return HTMLResponse(page)
+
+
+# ---- jewellery passport (QR on the finished piece) ----
+
+def public_base() -> str:
+    return os.environ.get("JEWELAI_PUBLIC_URL", "http://localhost:8000").rstrip("/")
+
+
+def own_record(conn, record_id: str, user: dict):
+    rec = conn.execute("SELECT * FROM records WHERE record_id = ? AND tenant_id = ?",
+                       (record_id, user["tenant_id"])).fetchone()
+    if not rec:
+        raise HTTPException(404, "Record not found")
+    return rec
+
+
+@app.post("/records/{record_id}/passport", response_model=PassportOut)
+def create_passport(record_id: str, body: PassportIn, user: dict = Depends(current_user)):
+    """One passport per record. Details cannot be edited afterwards (append-only)."""
+    with db.connect() as conn:
+        own_record(conn, record_id, user)
+        if conn.execute("SELECT 1 FROM passports WHERE record_id = ?", (record_id,)).fetchone():
+            raise HTTPException(409, "This record already has a passport")
+        public_id = uuid.uuid4().hex[:16]
+        conn.execute(
+            "INSERT INTO passports (public_id, record_id, tenant_id, gold_carat, gold_weight_g,"
+            " stones, maker, made_on, notes, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (public_id, record_id, user["tenant_id"], body.gold_carat, body.gold_weight_g,
+             json.dumps([s.model_dump() for s in body.stones]), body.maker.strip(),
+             body.made_on, body.notes.strip(), datetime.utcnow().isoformat(timespec="seconds")))
+    return PassportOut(record_id=record_id, public_id=public_id,
+                       url=f"{public_base()}/p/{public_id}")
+
+
+@app.get("/records/{record_id}/passport", response_model=PassportOut)
+def get_passport(record_id: str, user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        own_record(conn, record_id, user)
+        row = conn.execute("SELECT public_id FROM passports WHERE record_id = ?",
+                           (record_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "No passport yet")
+    return PassportOut(record_id=record_id, public_id=row["public_id"],
+                       url=f"{public_base()}/p/{row['public_id']}")
+
+
+@app.get("/records/{record_id}/passport/qr")
+def passport_qr(record_id: str, user: dict = Depends(current_user)):
+    import qrcode
+    passport = get_passport(record_id, user)
+    buf = io.BytesIO()
+    qrcode.make(passport.url, box_size=10, border=2).save(buf, format="PNG")
+    return Response(buf.getvalue(), media_type="image/png")
+
+
+@app.get("/p/{public_id}", response_class=HTMLResponse)
+def public_passport(public_id: str):
+    """Public page opened by scanning the QR. Shows only the piece details, no account data."""
+    with db.connect() as conn:
+        p = conn.execute("SELECT * FROM passports WHERE public_id = ?", (public_id,)).fetchone()
+        if not p:
+            raise HTTPException(404, "Passport not found")
+        rec = conn.execute("SELECT * FROM records WHERE record_id = ?", (p["record_id"],)).fetchone()
+        design = conn.execute("SELECT image_path FROM designs WHERE id = ?",
+                              (rec["design_id"],)).fetchone()
+        owner = conn.execute("SELECT name FROM users WHERE id = ?", (rec["user_id"],)).fetchone()
+    esc = html.escape
+    stones = json.loads(p["stones"])
+    stone_rows = "".join(
+        f"<li>{esc(s['kind'])} x {s['count']}" + (f" ({s['carat']} ct total)" if s["carat"] else "")
+        + "</li>" for s in stones) or "<li>No stones</li>"
+    notes = f"<tr><td>Notes</td><td>{esc(p['notes'])}</td></tr>" if p["notes"] else ""
+    page = f"""<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jewellery passport</title>
+<style>body{{font-family:Arial,sans-serif;max-width:560px;margin:16px auto;padding:0 16px;color:#1b1a2e}}
+img{{max-width:100%;border-radius:8px}}table{{border-collapse:collapse;width:100%}}
+td{{border-bottom:1px solid #ddd;padding:8px;vertical-align:top}}td:first-child{{width:150px;font-weight:bold}}
+.note{{margin-top:20px;padding:12px;background:#f4efe3;font-size:13px}}code{{word-break:break-all}}</style>
+</head><body>
+<h1>Jewellery passport</h1>
+<p><img src="{thumbnail_data_uri(design['image_path'])}" alt="Design"></p>
+<table>
+<tr><td>Jeweller</td><td>{esc(owner['name'])}</td></tr>
+<tr><td>Maker</td><td>{esc(p['maker'])}</td></tr>
+<tr><td>Made on</td><td>{esc(p['made_on'])}</td></tr>
+<tr><td>Gold</td><td>{p['gold_carat']} carat, {p['gold_weight_g']} g</td></tr>
+<tr><td>Stones</td><td><ul>{stone_rows}</ul></td></tr>
+{notes}
+<tr><td>Design record</td><td>{esc(rec['record_id'])}</td></tr>
+<tr><td>Design fingerprint</td><td><code>{esc(rec['fingerprint'])}</code></td></tr>
+</table>
+<div class="note">These details were entered by the jeweller and are not independently verified.
+This page is not a hallmark, certificate or legal proof of ownership.</div>
 </body></html>"""
     return HTMLResponse(page)
 

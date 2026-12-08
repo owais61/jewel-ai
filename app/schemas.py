@@ -58,3 +58,24 @@ class ReviewItem(BaseModel):
 class DecisionIn(BaseModel):
     decision: str = Field(pattern="^(approve|reject)$")
     note: str = Field(default="", max_length=500)
+
+
+class StoneIn(BaseModel):
+    kind: str = Field(min_length=1, max_length=60)
+    count: int = Field(ge=1, le=10000)
+    carat: float = Field(default=0, ge=0, le=10000)
+
+
+class PassportIn(BaseModel):
+    gold_carat: int = Field(ge=1, le=24)
+    gold_weight_g: float = Field(gt=0, le=100000)
+    stones: list[StoneIn] = Field(default_factory=list, max_length=30)
+    maker: str = Field(min_length=1, max_length=120)
+    made_on: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    notes: str = Field(default="", max_length=500)
+
+
+class PassportOut(BaseModel):
+    record_id: str
+    public_id: str
+    url: str

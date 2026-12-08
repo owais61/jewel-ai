@@ -10,7 +10,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 5. Do not rewrite or force-push git history.
 6. Keep changes small and run `python -m pytest -q` before committing.
 7. The tenant (jeweller) is always taken from the login token, never from the request body.
-8. Similarity scores are warnings, not proof of originality or copying. No QR codes: designs are identified by record ID and image fingerprint.
+8. Similarity scores are warnings, not proof of originality or copying. Design records have no QR codes (identified by record ID and image fingerprint). The only QR is the jewellery passport for the finished physical piece.
 
 ## Folder map
 - `app/main.py`: all API routes (login, generate, list, review, approve, download, records)
@@ -28,6 +28,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `tests/`: tests (22 passing; a small colour-histogram stand-in replaces CLIP in tests)
 - `Dockerfile`, `docker-compose.yml`, `.dockerignore`: run API (:8000) and UI (:8501) in containers, `data/` is a volume
 - `.github/workflows/tests.yml`: `pytest` job runs the tests, `demo` job builds the containers and runs `scripts/demo_check.py` (pushes to main and pull requests)
+- Jewellery passport routes live in `app/main.py` (`/records/{id}/passport`, `/passport/qr`, public `/p/{public_id}`), table `passports` in `app/db.py`, tests in `tests/test_passport.py`
 - `data/`: local database and images (not in git)
 
 ## Done
@@ -43,7 +44,8 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Ownership report (done): `GET /records/{record_id}/report` returns a printable HTML page (image, fingerprint, scores, review, downloads, not-legal-proof note); Records page has a download button. Private to the owner, prompt is HTML-escaped.
 - Session security (done): sessions expire after 12 h (`JEWELAI_SESSION_HOURS`), `POST /auth/logout`, the UI returns to the login page when a session expires.
 - Reference library upload (done): reviewer-only page "Reference library" with the image count and a multi-file uploader. `POST /library/upload?filename=...` takes the raw image bytes (png, jpg, jpeg, webp, max 10 MB, checked with Pillow, filename cleaned, never overwrites), saves it in `data/reference_images/` and indexes it. `GET /library` gives the count. Jewellers get 403.
-- 43 tests pass. Checked end to end with the Streamlit test runner against a live API and a stand-in embedder.
+- Jewellery passport (done): after a record exists, the owner enters gold carat/weight, stones, maker and date once (append-only, 409 on a second try). `GET /records/{id}/passport/qr` gives a QR PNG pointing to the public page `/p/{public_id}` (no login, shows details, design image, record ID, fingerprint, a not-verified note). Records page has a form and QR download. Set `JEWELAI_PUBLIC_URL` to the real address so the QR works on phones. Details are self-declared, not verified.
+- 46 tests pass. Checked end to end with the Streamlit test runner against a live API and a stand-in embedder.
 
 ## Next task
 Check real image generation and tune the thresholds. Needs Cloudflare keys.

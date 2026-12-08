@@ -66,6 +66,22 @@ CREATE TABLE IF NOT EXISTS downloads (
     user_id INTEGER NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS passports (
+    public_id TEXT PRIMARY KEY,
+    record_id TEXT NOT NULL UNIQUE,
+    tenant_id TEXT NOT NULL,
+    gold_carat INTEGER NOT NULL,
+    gold_weight_g REAL NOT NULL,
+    stones TEXT NOT NULL,
+    maker TEXT NOT NULL,
+    made_on TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS passports_no_update BEFORE UPDATE ON passports
+BEGIN SELECT RAISE(ABORT, 'passports are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS passports_no_delete BEFORE DELETE ON passports
+BEGIN SELECT RAISE(ABORT, 'passports are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS records_no_update BEFORE UPDATE ON records
 BEGIN SELECT RAISE(ABORT, 'records are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS records_no_delete BEFORE DELETE ON records

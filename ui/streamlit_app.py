@@ -153,6 +153,47 @@ def records_page():
         st.download_button("Download report (open it and print or save as PDF)", r.content,
                            file_name=f"{record_id}.html", mime="text/html")
     st.caption("The report shows when the design was approved here. It is not legal proof of ownership.")
+    passport_section(record_id)
+
+
+def passport_section(record_id):
+    st.subheader("Jewellery passport (QR for the finished piece)")
+    r = call("GET", f"/records/{record_id}/passport")
+    if r.ok:
+        st.write("Passport page:", r.json()["url"])
+        qr = call("GET", f"/records/{record_id}/passport/qr")
+        if qr.ok:
+            st.image(qr.content, width=200)
+            st.download_button("Download QR", qr.content, file_name=f"{record_id}-qr.png",
+                               mime="image/png")
+        st.caption("Details cannot be changed after the passport is created.")
+        return
+    with st.form(f"passport_{record_id}"):
+        c1, c2 = st.columns(2)
+        carat = c1.number_input("Gold carat", 1, 24, 22)
+        weight = c2.number_input("Gold weight (g)", 0.1, 100000.0, 10.0)
+        stone_text = st.text_input("Stones (kind:count:carat, comma separated)",
+                                   placeholder="Diamond:12:0.5, Ruby:1:0.3")
+        maker = st.text_input("Maker / workshop")
+        made_on = st.date_input("Made on")
+        notes = st.text_input("Notes (optional)")
+        if st.form_submit_button("Create passport and QR"):
+            stones = []
+            for part in [p for p in stone_text.split(",") if p.strip()]:
+                bits = [b.strip() for b in part.split(":")]
+                try:
+                    stones.append({"kind": bits[0], "count": int(bits[1]),
+                                   "carat": float(bits[2]) if len(bits) > 2 else 0})
+                except (IndexError, ValueError):
+                    st.error(f"Could not read stone: {part}")
+                    return
+            r = call("POST", f"/records/{record_id}/passport", json={
+                "gold_carat": int(carat), "gold_weight_g": float(weight), "stones": stones,
+                "maker": maker, "made_on": str(made_on), "notes": notes})
+            if r.ok:
+                st.rerun()
+            else:
+                show_error(r)
 
 
 def library_page():
