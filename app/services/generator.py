@@ -47,7 +47,7 @@ def _cloudflare_image(prompt: str) -> Path:
         r = requests.post(
             URL.format(account=account),
             headers={"Authorization": f"Bearer {token}"},
-            json={"prompt": prompt + STYLE, "steps": STEPS, "seed": random.randint(0, 2**31 - 1)},
+            json={"prompt": prompt + STYLE, "steps": STEPS},
             timeout=90,
         )
     except requests.RequestException:
@@ -57,7 +57,7 @@ def _cloudflare_image(prompt: str) -> Path:
     if r.status_code == 429:
         raise GenerationError("Free daily image limit reached. Try again tomorrow.")
     if not r.ok:
-        raise GenerationError("Image service failed. Try again.")
+        raise GenerationError(f"Image service failed (status {r.status_code}). Try again.")
     try:
         raw = base64.b64decode(r.json()["result"]["image"])
         image = Image.open(io.BytesIO(raw)).convert("RGB")
