@@ -49,6 +49,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 
 - Thresholds are now env variables (`JEWELAI_HIGH_THRESHOLD`, `JEWELAI_MEDIUM_THRESHOLD`) and `python -m scripts.calibrate` suggests values from the reference images. User reported with 491 real reference images every score was 88-90+, so the 70/40 defaults are too low for real CLIP scores.
 - Retries now use a random seed and add a random design direction to the prompt, so a retry is not a near copy of the rejected image. Not measured on real images yet.
+- `scripts.calibrate` on the user's 491 reference images suggested HIGH 99 / MEDIUM 98.6: the folder probably has near-duplicates (nearest-other median very high), so it is not usable. The script now warns about this and also prints the score spread of generated designs from the database (one generated record scored 79.2).
 
 ## Next task
 Check real image generation and tune the thresholds. Needs Cloudflare keys.
