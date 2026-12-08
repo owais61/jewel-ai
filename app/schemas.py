@@ -13,7 +13,7 @@ class LoginOut(BaseModel):
 
 
 class GenerateIn(BaseModel):
-    prompt: str = Field(min_length=3, max_length=500)
+    prompt: str = Field(min_length=3, max_length=1000)
     count: int = Field(default=4, ge=1, le=4)
 
 

@@ -42,6 +42,8 @@ def square_image(design_id, size=512):
 def show_error(r):
     try:
         message = r.json().get("detail", "Something went wrong")
+        if isinstance(message, list):  # request did not pass validation
+            message = "Please check your input (for example a prompt that is too short or too long)."
     except ValueError:  # the server sent something that is not JSON
         message = f"Server error ({r.status_code}). Check the API terminal for details."
     st.error(message)
@@ -114,7 +116,7 @@ def show_rows(designs, prefix):
 
 def create_page():
     st.header("Create design")
-    prompt = st.text_area("Describe the design")
+    prompt = st.text_area("Describe the design (max 1000 characters)", max_chars=1000)
     if st.button("Generate") and prompt.strip():
         with st.spinner("Generating..."):
             r = call("POST", "/designs/generate", timeout=GENERATE_TIMEOUT,
