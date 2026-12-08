@@ -172,7 +172,7 @@ def passport_section(record_id):
         c1, c2 = st.columns(2)
         carat = c1.number_input("Gold carat", 1, 24, 22)
         weight = c2.number_input("Gold weight (g)", 0.1, 100000.0, 10.0)
-        stone_text = st.text_input("Stones (kind:count:carat, comma separated)",
+        stone_text = st.text_input("Stones (name, or name:count, or name:count:carat; comma separated)",
                                    placeholder="Diamond:12:0.5, Ruby:1:0.3")
         maker = st.text_input("Maker / workshop")
         made_on = st.date_input("Made on")
@@ -182,7 +182,10 @@ def passport_section(record_id):
             for part in [p for p in stone_text.split(",") if p.strip()]:
                 bits = [b.strip() for b in part.split(":")]
                 try:
-                    stones.append({"kind": bits[0], "count": int(bits[1]),
+                    if not bits[0]:
+                        raise ValueError
+                    stones.append({"kind": bits[0],
+                                   "count": int(bits[1]) if len(bits) > 1 else 1,
                                    "carat": float(bits[2]) if len(bits) > 2 else 0})
                 except (IndexError, ValueError):
                     st.error(f"Could not read stone: {part}")
