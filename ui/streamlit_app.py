@@ -166,6 +166,8 @@ def passport_section(record_id):
             st.image(qr.content, width=200)
             st.download_button("Download QR", qr.content, file_name=f"{record_id}-qr.png",
                                mime="image/png")
+        else:
+            st.error("Could not make the QR image. Run: python -m pip install qrcode, then restart the API.")
         st.caption("Details cannot be changed after the passport is created.")
         return
     with st.form(f"passport_{record_id}"):
