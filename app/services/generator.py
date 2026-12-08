@@ -47,7 +47,7 @@ def _cloudflare_image(prompt: str) -> Path:
         r = requests.post(
             URL.format(account=account),
             headers={"Authorization": f"Bearer {token}"},
-            json={"prompt": prompt + STYLE, "steps": STEPS},
+            json={"prompt": prompt + STYLE, "steps": STEPS, "seed": random.randint(0, 2**31 - 1)},
             timeout=90,
         )
     except requests.RequestException:

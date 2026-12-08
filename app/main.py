@@ -3,6 +3,7 @@ import base64
 import html
 import io
 import os
+import random
 import re
 import uuid
 from contextlib import asynccontextmanager
@@ -134,11 +135,21 @@ def logout(authorization: str = Header(default="")):
 MAX_RETRIES = 2  # extra tries per slot, so at most 3 images are made per slot
 
 
+VARIATIONS = [
+    "different overall shape", "asymmetric layout", "floral motif", "geometric pattern",
+    "minimalist and thin", "bold and chunky", "vintage filigree", "modern abstract",
+    "nature inspired leaves", "tiered layers", "unusual stone setting", "twisted rope detail",
+]
+
+
 def make_candidate(prompt: str, tenant_id: str) -> dict:
     """Make one design. Regenerate (only this slot) while it is too similar or fails quality."""
     attempts = 0
     while True:
-        path = generator.generate_images(prompt, 1)[0]
+        # A retry with the same prompt tends to give a similar image, so change the
+        # design direction on every retry (the seed also changes on every call).
+        try_prompt = prompt if attempts == 0 else f"{prompt}, {random.choice(VARIATIONS)}"
+        path = generator.generate_images(try_prompt, 1)[0]
         attempts += 1
         score, source = similarity.check_all(path, tenant_id)
         quality_result = quality.check_quality(path)

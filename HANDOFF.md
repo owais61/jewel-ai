@@ -48,6 +48,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - 46 tests pass. Checked end to end with the Streamlit test runner against a live API and a stand-in embedder.
 
 - Thresholds are now env variables (`JEWELAI_HIGH_THRESHOLD`, `JEWELAI_MEDIUM_THRESHOLD`) and `python -m scripts.calibrate` suggests values from the reference images. User reported with 491 real reference images every score was 88-90+, so the 70/40 defaults are too low for real CLIP scores.
+- Retries now use a random seed and add a random design direction to the prompt, so a retry is not a near copy of the rejected image. Not measured on real images yet.
 
 ## Next task
 Check real image generation and tune the thresholds. Needs Cloudflare keys.
