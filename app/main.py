@@ -21,7 +21,7 @@ import json
 from .schemas import (DecisionIn, DesignOut, GenerateIn, LoginIn, LoginOut, PassportIn,
                       PassportOut, RecordOut, ReviewItem)
 from .security import new_token, verify_password
-from .services import generator, quality, records, similarity
+from .services import generator, model3d, quality, records, similarity
 
 
 @asynccontextmanager
@@ -360,6 +360,32 @@ of this system. It is not legal proof of ownership, originality or registrabilit
 professional about design registration.</div>
 </body></html>"""
     return HTMLResponse(page)
+
+
+# ---- 3D preview (approved designs only: only they have a record) ----
+
+@app.post("/records/{record_id}/model3d")
+def create_model3d(record_id: str, user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        rec = own_record(conn, record_id, user)
+        design = own_design(conn, rec["design_id"], user)
+    try:
+        model3d.make_model(design["image_path"], rec["record_id"])
+    except model3d.NotConfigured as exc:
+        raise HTTPException(503, str(exc))
+    except model3d.ModelError as exc:
+        raise HTTPException(502, str(exc))
+    return {"ready": True}
+
+
+@app.get("/records/{record_id}/model3d")
+def get_model3d(record_id: str, user: dict = Depends(current_user)):
+    with db.connect() as conn:
+        rec = own_record(conn, record_id, user)
+    path = model3d.model_path(rec["record_id"])
+    if not path.exists():
+        raise HTTPException(404, "No 3D model yet")
+    return FileResponse(path, media_type="model/gltf-binary", filename=f"{rec['record_id']}.glb")
 
 
 # ---- jewellery passport (QR on the finished piece) ----

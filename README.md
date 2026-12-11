@@ -9,6 +9,7 @@ Platform where each jeweller creates, checks and protects their own jewellery de
 - Approved or downloaded designs get an append-only design record (record ID, image fingerprint, scores, timestamp). Design records have no QR codes.
 - Designs that look too similar are regenerated automatically, and designs approved by one jeweller are protected from look-alikes by another (first approved wins).
 - A human reviewer can approve or reject flagged designs. Every record has a printable ownership report.
+- 3D preview: an approved design can be turned into a rotatable 3D model (GLB). The back is guessed, so it is not a manufacturing file.
 - Jewellery passport: for the finished piece, a QR opens a public page with gold carat and weight, stones, maker and date (entered by the jeweller, not verified).
 - A similarity score is a warning, not proof of originality or copying.
 
@@ -27,6 +28,14 @@ Without keys the app draws simple placeholder images. For real images, create a 
 CLOUDFLARE_ACCOUNT_ID=your_account_id
 CLOUDFLARE_API_TOKEN=your_token
 ```
+
+## 3D preview of approved designs (optional, free)
+Install [TripoSR](https://github.com/VAST-AI-Research/TripoSR) (MIT) in a separate folder with its own virtual environment, following its README (PyTorch first). Then add to `.env`:
+```
+JEWELAI_3D_DIR=C:/path/to/TripoSR
+JEWELAI_3D_PYTHON=C:/path/to/TripoSR/.venv/Scripts/python.exe   # Linux/Mac: .venv/bin/python
+```
+On the Records page press **Generate 3D**, then view or download the GLB. The first run downloads the model. It runs on an NVIDIA GPU if present, else on the CPU (much slower). It is not included in the Docker setup.
 
 ## Run
 ```

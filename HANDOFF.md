@@ -22,6 +22,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `app/services/similarity.py`: similarity (ChromaDB, cosine) against the reference library and other jewellers' protected (approved) designs. All vector-database code stays here
 - `scripts/demo_check.py`: end-to-end demo check against a running API
 - `scripts/index_references.py`: adds images from `data/reference_images/` to the library
+- `app/services/model3d.py`: GLB 3D preview of an approved design (external TripoSR folder, `JEWELAI_3D_DIR`)
 - `app/services/quality.py`: basic size and blank-image check
 - `app/services/records.py`: approve rules, fingerprint (SHA-256), record IDs (`DR-<tenant>-<year>-0001`)
 - `ui/streamlit_app.py`: demo UI (jeweller pages and the reviewer's review queue)
@@ -50,6 +51,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - Thresholds are now env variables (`JEWELAI_HIGH_THRESHOLD`, `JEWELAI_MEDIUM_THRESHOLD`) and `python -m scripts.calibrate` suggests values from the reference images. User reported with 491 real reference images every score was 88-90+, so the 70/40 defaults are too low for real CLIP scores.
 - Retries now use a random seed and add a random design direction to the prompt, so a retry is not a near copy of the rejected image. Not measured on real images yet.
 - `scripts.calibrate` on the user's 491 reference images suggested HIGH 99 / MEDIUM 98.6: the folder probably has near-duplicates (nearest-other median very high), so it is not usable. The script now warns about this and also prints the score spread of generated designs from the database (one generated record scored 79.2).
+- 3D preview (code complete): `POST/GET /records/{id}/model3d`, Records page button, viewer and download. Owner only; one GLB per record in `data/models/`. Tested with a fake converter only; never run with real TripoSR.
 
 ## Next task
 Check real image generation and tune the thresholds. Needs Cloudflare keys.
@@ -57,6 +59,7 @@ Check real image generation and tune the thresholds. Needs Cloudflare keys.
 2. Add real jewellery images to `data/reference_images/`, run `python -m scripts.index_references`, and note scores for pairs that do and do not look alike. Tune `HIGH_THRESHOLD` / `MEDIUM_THRESHOLD` in `similarity.py` from those. If thresholds are too low, auto-regenerate burns the free image quota (up to 3 images per slot).
 3. Run the demo walkthrough in README.md once in the browser, with real images.
 4. Update this file.
+5. Run the full tests, then try **Generate 3D** with real TripoSR (setup in README.md).
 
 ## Later phases
 - Later: PostgreSQL, private cloud storage, real expert-review tooling (assignment, audit views), security review before any real use (change the demo password, HTTPS, rate limits).

@@ -1,10 +1,12 @@
 """Streamlit demo UI. Talks to the FastAPI backend only."""
+import base64
 import io
 import os
 
 from PIL import Image
 import requests
 import streamlit as st
+import streamlit.components.v1
 
 API = os.environ.get("JEWELAI_API", "http://localhost:8000")
 # Generating can be slow: the similarity model downloads on first use and slots may retry.
@@ -155,7 +157,39 @@ def records_page():
         st.download_button("Download report (open it and print or save as PDF)", r.content,
                            file_name=f"{record_id}.html", mime="text/html")
     st.caption("The report shows when the design was approved here. It is not legal proof of ownership.")
+    model_section(record_id)
     passport_section(record_id)
+
+
+def show_glb(data):
+    """Rotatable viewer. The viewer script is loaded from a CDN, so it needs internet."""
+    page = (
+        '<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/'
+        'dist/model-viewer.min.js"></script>'
+        '<model-viewer camera-controls auto-rotate style="width:100%;height:400px" '
+        f'src="data:model/gltf-binary;base64,{base64.b64encode(data).decode()}"></model-viewer>'
+    )
+    if hasattr(st, "iframe"):
+        st.iframe(page, height=420)
+    else:  # older Streamlit
+        st.components.v1.html(page, height=420)
+
+
+def model_section(record_id):
+    st.subheader("3D preview")
+    r = call("GET", f"/records/{record_id}/model3d")
+    if r.ok:
+        show_glb(r.content)
+        st.download_button("Download 3D file (GLB)", r.content, file_name=f"{record_id}.glb",
+                           mime="model/gltf-binary")
+    elif st.button("Generate 3D", key=f"3d{record_id}"):
+        with st.spinner("Making the 3D model (this can take several minutes on a CPU)..."):
+            made = call("POST", f"/records/{record_id}/model3d", timeout=1000)
+        if made.ok:
+            st.rerun()
+        else:
+            show_error(made)
+    st.caption("The back is guessed from one image. A preview only, not for casting.")
 
 
 def passport_section(record_id):
