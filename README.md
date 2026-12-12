@@ -50,6 +50,17 @@ docker compose up --build    # UI on http://localhost:8501
 ```
 The first generation downloads the similarity model, so it can take a few minutes.
 
+## QR on a phone (same Wi-Fi)
+The passport QR points to `JEWELAI_PUBLIC_URL`, so a phone needs the computer's address, not `localhost`. Find the computer's local IP (for example `192.168.1.20`), then add to `.env`:
+```
+JEWELAI_PUBLIC_URL=http://192.168.1.20:8000
+```
+Start the API so other devices can reach it, and allow port 8000 in the firewall:
+```
+uvicorn app.main:app --host 0.0.0.0 --env-file .env
+```
+Generate the QR again after changing the address (old QR images keep the old address). In Docker the API already listens on all addresses.
+
 Demo logins: a@demo.test, b@demo.test, c@demo.test (jewellers) and reviewer@demo.test (reviewer). Password: `jewelai123` (demo only). Sessions expire after 12 hours (`JEWELAI_SESSION_HOURS`).
 
 ## Demo walkthrough

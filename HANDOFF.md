@@ -26,7 +26,7 @@ Read this file first, follow the rules, then continue from "Next task". What we 
 - `app/services/quality.py`: basic size and blank-image check
 - `app/services/records.py`: approve rules, fingerprint (SHA-256), record IDs (`DR-<tenant>-<year>-0001`)
 - `ui/streamlit_app.py`: demo UI (jeweller pages and the reviewer's review queue)
-- `tests/`: tests (22 passing; a small colour-histogram stand-in replaces CLIP in tests)
+- `tests/`: tests (50 passing; a small colour-histogram stand-in replaces CLIP in tests)
 - `Dockerfile`, `docker-compose.yml`, `.dockerignore`: run API (:8000) and UI (:8501) in containers, `data/` is a volume
 - `.github/workflows/tests.yml`: `pytest` job runs the tests, `demo` job builds the containers and runs `scripts/demo_check.py` (pushes to main and pull requests)
 - Jewellery passport routes live in `app/main.py` (`/records/{id}/passport`, `/passport/qr`, public `/p/{public_id}`), table `passports` in `app/db.py`, tests in `tests/test_passport.py`
@@ -60,12 +60,14 @@ Check real image generation and tune the thresholds. Needs Cloudflare keys.
 3. Run the demo walkthrough in README.md once in the browser, with real images.
 4. Update this file.
 5. Try **Generate 3D** with real TripoSR (setup in README.md).
+6. Phone QR: set `JEWELAI_PUBLIC_URL` and start with `--host 0.0.0.0` (steps in README.md, section "QR on a phone"), scan a passport QR once.
 
 ## Later phases
 - Later: PostgreSQL, private cloud storage, real expert-review tooling (assignment, audit views), security review before any real use (change the demo password, HTTPS, rate limits).
 
 ## Notes
 - Phase 4: Docker files and the GitHub Actions workflow exist. The workflow builds and runs the containers (`demo` job).
+- Thresholds: current env guess is HIGH=90, MEDIUM=85. The reference folder has near-duplicates, so calibrate is not trusted. Better: generate 10-15 real designs, then read `python -m scripts.calibrate` (generated-design score spread) and set the values from that.
 - Not yet checked: the real image service, thresholds on real jewellery images, and the UI by eye in a browser.
 - Placeholder images score above 95 against each other with CLIP, so `HIGH_THRESHOLD` 70 may also be too low for real jewellery. Not measured yet.
 - GitHub Actions warns that `actions/checkout@v4` and `actions/setup-python@v5` target the deprecated Node.js 20 (still passes).
